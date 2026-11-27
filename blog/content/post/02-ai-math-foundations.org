@@ -1,0 +1,524 @@
++++
+title = "02 - AI Engineering from scratch: a matemática que a IA realmente usa"
+description = "De vetores a processos estocásticos, o que você precisa de matemática pra entender o que acontece dentro de uma rede neural"
+date = 2026-05-25T14:00:00-03:00
+tags = ["AI", "math", "linear-algebra", "calculus", "probability", "optimization", "python"]
+draft = false
+weight = 1
+author = "Vitor Lobo Ramos"
++++
+
+
+Matemática assusta. E matemática pra IA assusta mais ainda, porque você ouve termos como "decomposição em valores singulares", "retropropagação via regra da cadeia" e "amostragem de Metropolis-Hastings" antes mesmo de ter certeza do que é um autovalor. A sensação é de que você precisa de um doutorado antes de importar o PyTorch.
+
+Não precisa. E eu vou te provar isso mostrando que a matemática da IA, no fundo, responde a três perguntas bem simples:
+
+1. *Como representar coisas como números?* Uma imagem, uma palavra, uma frase, um usuário: o computador só entende número, então tudo precisa virar vetor, matriz e tensor. Essa é a álgebra linear.
+2. *Como melhorar o modelo automaticamente?* O modelo erra, e você precisa saber em qual direção mexer cada número pra errar menos. Essa é a parte de cálculo e otimização.
+3. *Como lidar com o fato de que a resposta nunca é 100% certa?* O modelo nunca tem certeza absoluta de que aquilo é um gato. Ele trabalha com probabilidades. Essa é a parte de probabilidade e estatística.
+
+Quem entende essas três perguntas já entende 90% do que acontece dentro de qualquer modelo. O resto são ferramentas que aparecem aqui e ali, e é disso que trata um quarto bloco, de tópicos aplicados: teoria da informação (medir surpresa), redução de dimensionalidade (espremer dados), estabilidade numérica (não deixar o computador estourar) e Fourier (enxergar padrões de frequência).
+
+Este artigo percorre os quatro blocos nessa ordem. Cada seção explica o conceito, mostra a fórmula (sem abuso de notação), conecta com a IA e, onde couber, traz código Python ou Go. O objetivo não é te transformar em matemático. É te dar vocabulário e intuição pra ler um paper, debugar um gradiente que explodiu e saber o que está acontecendo quando o ~torch.linalg.svd~ roda.
+
+#+BEGIN_QUOTE
+/Como ler este artigo:/ Se você é iniciante, não se preocupe em entender 100% de cada fórmula na primeira passada. Leia o texto em volta de cada fórmula, que explica *o que* ela faz e *por quê*, e só volte à fórmula se precisar. Cada termo novo ganha uma explicação em linguagem simples na primeira vez que aparece, e as caixas "Em miúdos" resumem a intuição de cada bloco. A matemática aqui é uma ferramenta, não um teste. Ninguém vai te cobrar decorar nada.
+#+END_QUOTE
+
+-----
+
+* Álgebra linear: a língua franca da IA
+
+Tudo no PyTorch é tensor. Toda camada de rede neural é multiplicação de matriz. Todo score de atenção é produto escalar. Se você entende álgebra linear, você entende o esqueleto de qualquer modelo.
+
+Um *vetor* é uma lista de números. Pode ser um ponto no espaço (~[x, y, z]~), uma direção, ou um embedding de palavra. (*Embedding* é só um nome chique pra "a representação numérica de uma coisa": cada palavra vira um vetor de números que captura o significado dela.)
+
+Uma *matriz* é uma tabela de números: linhas e colunas. Pode ser uma transformação (rotacionar vetores), um lote de embeddings, ou os pesos de uma camada densa. (*Camada densa* = camada onde cada neurônio se conecta a todos os neurônios da camada anterior. É o tipo mais comum de camada.)
+
+O *produto escalar* mede similaridade: ~a·b = Σ a_i b_i~. Em outras palavras: multiplique número com número na mesma posição e some tudo. Se o resultado é alto, os vetores apontam na mesma direção. Se é zero, são ortogonais (perpendiculares, ou seja, não têm nada em comum). Toda atenção de transformer usa produto escalar: a query e a key são vetores, e o score de atenção é o produto escalar entre eles.
+
+O *produto matriz-vetor* ~W @ x~ aplica uma transformação linear. Toda camada fully-connected de rede neural é exatamente isso: ~output = ReLU(W @ x + b)~. O ~W~ são os pesos que o treino ajusta (os "botões" que o modelo gira pra aprender), o ~b~ é o bias (um deslocamento fixo), e o ~ReLU~ é só uma função que zera os números negativos.
+
+O código abaixo existe pra você ver essas duas ideias rodando de verdade, com números que dá pra acompanhar. No primeiro trecho, escolhemos dois vetores pequenos à mão (dois vetores de três números) justamente porque o produto escalar, nesse tamanho, dá pra conferir de cabeça: as duas primeiras posições não batem, a terceira bate, então o resultado é 1.
+
+No segundo, não faz sentido inventar 128 × 784 números na mão, então deixamos o NumPy gerar valores aleatórios: o que importa ali é o /shape/, ou seja, as dimensões do resultado. Uma camada densa recebe 784 números (uma imagem 28×28 achatada) e devolve 128 (um número por neurônio). Ler esse código é confirmar que a matemática não é teoria: é exatamente o que a biblioteca faz por baixo.
+
+#+BEGIN_SRC python
+import numpy as np
+
+# Produto escalar: quão similares são dois vetores?
+a = np.array([1, 0, 1])
+b = np.array([0, 1, 1])
+similaridade = np.dot(a, b)  # 1 (só a terceira posição coincide)
+
+# Produto matriz-vetor: toda camada densa de rede neural
+W = np.random.randn(128, 784)  # pesos: 128 neurônios, cada um com 784 entradas
+x = np.random.randn(784)        # input (imagem achatada)
+output = W @ x                   # shape (128,): 128 saídas, uma por neurônio
+#+END_SRC
+
+** Transformações: rotacionar, escalar, cisalhar
+
+Multiplicar por uma matriz transforma o espaço. Uma *matriz de rotação* gira vetores sem mudar o comprimento. Uma *matriz diagonal* (zeros fora da diagonal principal) escala cada eixo independentemente: estica na horizontal e encolhe na vertical, por exemplo. Uma *matriz de cisalhamento* inclina o espaço, como empurrar o topo de um baralho de cartas pro lado.
+
+Essa intuição visual importa porque *autovalores* e *autovetores* descrevem as direções que uma transformação "preserva". Se ~A @ v = λ v~, então aplicar A ao vetor v só multiplica ele por λ, sem mudar a direção. Em miúdos: existem direções que, quando você aplica a matriz, o vetor só estica ou encolhe, não gira. Essas direções especiais são os autovetores, e o fator de esticamento é o autovalor.
+
+Autovalores são a chave do PCA (os componentes principais são os autovetores da matriz de covariância). E são também o diagnóstico de vanishing/exploding gradients em RNNs: se o maior autovalor da matriz de recorrência for maior que 1, gradientes explodem; se for menor, desaparecem.
+
+O código abaixo confirma as duas ideias na prática. Na primeira parte, escolhemos um ângulo exato de 45 graus porque aí dá pra prever o resultado antes de rodar: girar o vetor ~[1, 0]~ (que aponta pra direita) em 45 graus deve deixá-lo na diagonal, em ~[0.707, 0.707]~, e se o número bater com a expectativa, é sinal de que entendemos a rotação.
+
+Na segunda, usamos uma matriz 2×2 pequena de propósito: autovalores de matriz maior seriam difíceis de conferir. Com ~A = [[2,1],[1,2]]~, sabemos que aplicar A na direção ~[1,1]~ estica por 3 e na direção ~[1,-1]~ estica por 1, então esperamos ver ~[3, 1]~. Ver esses valores saírem do ~numpy~ é a prova de que autovalor não é abstração: é um número concreto que a biblioteca calcula em uma linha:
+
+#+BEGIN_SRC python
+import numpy as np
+
+theta = np.pi / 4  # 45 graus
+R = np.array([[np.cos(theta), -np.sin(theta)],
+              [np.sin(theta),  np.cos(theta)]])
+v = np.array([1, 0])
+print(R @ v)  # [0.707, 0.707], girado 45 graus
+
+# Autovalores e autovetores
+A = np.array([[2, 1], [1, 2]])
+eigenvalues, eigenvectors = np.linalg.eig(A)
+print(eigenvalues)  # [3, 1], as direções preservadas
+#+END_SRC
+
+#+BEGIN_QUOTE
+~Autovalor~ é o fator pelo qual uma transformação estica ou encolhe um vetor numa direção específica. ~Autovetor~ é a direção que não muda (só estica ou encolhe). Pense numa foto sendo ampliada: as bordas crescem, mas as linhas do chão continuam paralelas. ~Determinante~ é o fator de escala do volume: se ~det(A) = 0~, a matriz achata o espaço numa dimensão menor e não tem inversa. ~Posto (rank)~ é quantas dimensões a matriz realmente ocupa depois da transformação.
+#+END_QUOTE
+
+** SVD: a decomposição que explica tudo
+
+*Decompor* uma matriz é quebrá-la em pedaços menores e mais fáceis de entender, como fatorar o número 12 em 3 × 4. A *decomposição em valores singulares* (SVD) fatura qualquer matriz em três pedaços: ~A = U Σ V^T~. O ~U~ são os vetores singulares esquerdos (as "direções" importantes das linhas), o ~V^T~ os direitos (as direções das colunas), e o ~Σ~ (Sigma, maiúsculo) é uma matriz diagonal com os *valores singulares* em ordem decrescente de importância: os primeiros carregam quase toda a informação, os últimos quase nada.
+
+O SVD é onipresente na IA: compressão de imagens (joga fora os valores singulares pequenos), sistemas de recomendação (fatoração de matriz usuário-item, o que a Netflix usava), LSA em NLP (fatoração da matriz termo-documento), e o PCA do scikit-learn é implementado com SVD por baixo.
+
+O código abaixo mostra a ideia central do SVD: reconstruir a matriz usando só os componentes mais importantes e medir o quanto se perde no caminho. Usamos uma matriz aleatória 5×3 porque qualquer uma serve, e o ponto não é o valor dos números, e sim o /erro de reconstrução/. Com ~k=2~ componentes (em vez dos 3 originais), a matriz aproximada fica quase idêntica à original, e o erro baixo é o que prova que os valores singulares de fato concentram a informação no começo. É exatamente assim que a compressão funciona: você descarta os pedaços que quase não contribuem e mantém uma aproximação fiel com menos dados.
+
+#+BEGIN_SRC python
+import numpy as np
+
+A = np.random.randn(5, 3)
+U, S, Vt = np.linalg.svd(A, full_matrices=False)
+
+# Reconstrução com k=2 componentes: guardar só o que importa
+k = 2
+A_approx = U[:, :k] @ np.diag(S[:k]) @ Vt[:k, :]
+erro = np.linalg.norm(A - A_approx)
+print(f"Erro de reconstrução com k={k}: {erro:.4f}")
+#+END_SRC
+
+** Tensores e einsum
+
+*Tensor* é a generalização de matriz pra N dimensões. Escalar é tensor 0D, vetor é 1D, matriz é 2D, e assim vai. Uma imagem RGB em batch é um tensor 4D: ~[batch, canais, altura, largura]~: um monte de imagens empilhadas, cada uma com 3 canais de cor, cada canal com altura e largura. Toda operação no PyTorch preserva ou contrai dimensões.
+
+O ~einsum~ é uma notação compacta que substitui dezenas de linhas de reshape/transpose/matmul. Ele usa a *convenção de Einstein*: índices repetidos são somados. Em ~ik,kj->ij~, o ~k~ aparece dos dois lados, então é somado automaticamente, que é exatamente a regra do produto de matrizes, escrita de um jeito que funciona pra qualquer número de dimensões.
+
+O código abaixo serve pra você ver o ~einsum~ em duas escalas. Primeiro um produto de matrizes 3×4 por 4×5, pequeno o bastante pra você conferir que o resultado tem shape (3,5) e entender a regra do índice somado. Depois o mesmo padrão aplicado à atenção multi-cabeça: em vez de loops aninhados sobre batch, heads e tokens, uma única linha ~einsum~ faz o produto escalar entre query e key em todos os tokens de uma vez. A sacada é que o código não muda quando as dimensões crescem: a notação já cuida de tudo.
+
+#+BEGIN_SRC python
+import numpy as np
+
+# Matmul: ik,kj -> ij (o 'k' se repete, então é somado)
+A = np.random.randn(3, 4)
+B = np.random.randn(4, 5)
+C = np.einsum('ik,kj->ij', A, B)  # mesmo que A @ B
+
+# Atenção multi-cabeça: bhtd,bhsd -> bhts
+# b=batch, h=heads, t=tokens, d=dimensão, s=scores
+Q = np.random.randn(2, 8, 10, 64)  # batch, heads, tokens, dim
+K = np.random.randn(2, 8, 10, 64)
+scores = np.einsum('bhtd,bhsd->bhts', Q, K)
+#+END_SRC
+
+** Sistemas lineares e regressão
+
+Um *sistema linear* é um conjunto de equações como ~2x + 3y = 7~. No fundo, regressão linear é resolver ~X @ w = y~ pra encontrar os pesos ~w~: dados os inputs X e as respostas y, que pesos transformam um no outro? As *equações normais* dão a solução fechada: ~w = (X^T X)^(-1) X^T y~. (O ~(-1)~ é "matriz inversa", que desfaz o efeito de uma matriz.)
+
+*Regularização* é o truque de penalizar pesos grandes pra evitar que o modelo decore os dados. Adicionar regularização L2 (Ridge) vira ~w = (X^T X + λI)^(-1) X^T y~, onde o ~λ~ (lambda) controla o quanto você pune pesos grandes.
+
+Na prática, ninguém inverte matriz grande (é caro e instável). Usa-se decomposições: LU (matrizes quadradas), Cholesky (simétricas positivas definidas, como kernels de Gaussian Processes), QR (mínimos quadrados estáveis, inicialização ortogonal de pesos). O *número de condição* ~κ(A) = σ_max / σ_min~ mede quão sensível o sistema é a erros numéricos: se for alto, pequenas variações nos dados produzem grandes variações na solução (multicolinearidade, quando duas features carregam basicamente a mesma informação).
+
+O código abaixo constrói um problema de regressão do zero pra você ver as equações normais em ação. A matriz ~X~ tem 100 exemplos e 5 features, e o ~y~ é gerado a partir de um vetor de pesos verdadeiro ~[1, -2, 3, -4, 5]~, com um ruído pequeno pra simular dados reais.
+
+Saber os pesos verdadeiros de antemão é o truque: assim dá pra conferir se a solução recupera números próximos de ~[1, -2, 3, -4, 5]~. Depois o mesmo problema é resolvido com Ridge, e comparar as duas saídas mostra na prática o que a regularização faz com os pesos.
+
+#+BEGIN_SRC python
+import numpy as np
+
+X = np.random.randn(100, 5)
+y = X @ np.array([1, -2, 3, -4, 5]) + np.random.randn(100) * 0.1
+
+# Equações normais
+w = np.linalg.inv(X.T @ X) @ X.T @ y
+print(w)
+
+# Ridge (regularização L2): penaliza pesos grandes
+lam = 1.0
+w_ridge = np.linalg.inv(X.T @ X + lam * np.eye(5)) @ X.T @ y
+print(w_ridge)
+#+END_SRC
+
+** Grafos e GNNs
+
+Um *grafo* é um monte de nós conectados por arestas: pense em pessoas numa rede social: as pessoas são os nós, as amizades são as arestas. A *matriz de adjacência* ~A~ codifica isso como uma tabela: ~A[i][j] = 1~ se o nó i conecta ao j.
+
+O *Laplaciano* ~L = D - A~ (onde D é a matriz de graus, que conta quantas conexões cada nó tem) concentra toda a estrutura do grafo. O segundo menor autovalor do Laplaciano (o /Fiedler vector/) indica como partir o grafo em duas comunidades, que é o *spectral clustering*: encontrar grupos de nós que se conectam muito entre si.
+
+*Graph Neural Networks* (GNNs) operam por *passagem de mensagem*: cada nó agrega informação dos vizinhos, aplica uma transformação linear e passa adiante. É como um telefone sem fio: em cada rodada, cada nó resume o que ele e seus vizinhos sabem. A fórmula da GCN é ~H^(l+1) = σ(D_hat^(-½) A_hat D_hat^(-½) H^(l) W^(l))~. No fundo, é multiplicação de matriz esparsa (muitos zeros, porque cada nó só vê os vizinhos) com pesos aprendidos.
+
+O código abaixo pega um grafo minúsculo de 4 nós em linha e mostra o spectral clustering inteiro em poucas linhas. O grafo é pequeno de propósito: dá pra desenhar na cabeça e prever que os nós ~0,1~ formam um grupo e ~2,3~ outro.
+
+A matriz de adjacência vira o Laplaciano, e o segundo autovetor (Fiedler) separa os nós pelo sinal: negativo de um lado, positivo do outro. Ver ~[False, False, True, True]~ é ver a matemática achar sozinha a mesma divisão que o olho já enxergava.
+
+#+BEGIN_SRC python
+import numpy as np
+
+# Grafo: 4 nós, arestas 0-1, 1-2, 2-3
+A = np.array([[0, 1, 0, 0],
+              [1, 0, 1, 0],
+              [0, 1, 0, 1],
+              [0, 0, 1, 0]])
+D = np.diag(A.sum(axis=1))  # cada nó tem quantas conexões
+L = D - A  # Laplaciano
+
+# Spectral clustering: segundo menor autovalor
+eigenvalues, eigenvectors = np.linalg.eigh(L)
+fiedler = eigenvectors[:, 1]
+particao = fiedler > 0
+print(particao)  # [False, False, True, True], dois grupos
+#+END_SRC
+
+* Cálculo e otimização: como o modelo aprende
+
+Se álgebra linear é o esqueleto, cálculo é o sistema nervoso. É ele que diz "ajuste o peso 0.003 pra esquerda e 0.001 pra baixo". Toda rede neural aprende descendo o gradiente da função de perda.
+
+A *derivada* mede a taxa de variação instantânea: o quanto a saída muda quando você dá uma mexidinha na entrada. Se ~f(x) = x²~, então ~f'(x) = 2x~. Em ~x = 3~, a derivada é 6: um passo infinitesimal pra direita aumenta a função 6 vezes mais rápido. Tradução física: se a função fosse a posição de um carro, a derivada seria a velocidade.
+
+O *gradiente* é a derivada pra funções de múltiplas variáveis: um vetor que aponta na direção de maior crescimento. Em ~f(x, y) = x² + y²~, o gradiente em cada ponto é a seta que aponta direto pro topo do morro. O *gradiente descendente* anda na direção oposta (a de maior /decrescimento/): passo a passo, ele desce o morro até o fundo.
+
+O código abaixo implementa o gradiente descendente em quatro linhas pra você ver que não há mistério. Escolhemos ~f(x, y) = x² + y²~ porque é a função mais simples com mínimo conhecido: a resposta é ~[0, 0]~, e o gradiente é ~2x~.
+
+Começamos em ~[5, 5]~ e damos 100 passos na direção contrária ao gradiente; se o resultado chegar perto de zero, você entendeu o mecanismo inteiro de treino de redes neurais, que é exatamente isso em escala gigante.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def gradiente_descendente(f_grad, x0, lr=0.01, steps=100):
+    x = x0.copy()
+    for _ in range(steps):
+        x -= lr * f_grad(x)  # anda na direção contrária ao gradiente
+    return x
+
+# Minimizar f(x,y) = x² + y²
+f_grad = lambda x: 2 * x  # o gradiente é 2x
+minimo = gradiente_descendente(f_grad, np.array([5.0, 5.0]))
+print(minimo)  # [~0, ~0]
+#+END_SRC
+
+** A regra da cadeia e a retropropagação
+
+Quando você tem funções compostas ~f(g(h(x)))~ (uma função dentro de outra, dentro de outra), a derivada é o produto das derivadas de cada camada: ~f'(g(h(x))) * g'(h(x)) * h'(x)~. Isso é a *regra da cadeia*. Intuição: se cada engrenagem amplifica por um fator, o efeito total é o produto dos fatores.
+
+Redes neurais são composições gigantes de funções. A *retropropagação* (backprop) aplica a regra da cadeia da saída pra entrada, calculando o gradiente de cada peso em relação à loss. O PyTorch faz isso automaticamente com o *grafo computacional*: cada operação (~+~, ~*~, ~matmul~) registra como desfazê-la, e o ~.backward()~ percorre o grafo de trás pra frente, multiplicando as derivadas pelo caminho.
+
+A ideia central: /forward mode/ calcula derivadas da entrada pra saída (bom pra funções com poucas entradas e muitas saídas). /Reverse mode/ calcula da saída pra entrada (bom pra muitas entradas e uma saída, exatamente o caso de uma rede neural com milhões de parâmetros e uma loss escalar). PyTorch, JAX e TensorFlow usam reverse mode.
+
+O código abaixo mostra a regra da cadeia do jeito que o PyTorch faz por baixo. Usamos ~f(x) = x³ + 2x² + x~, cuja derivada dá pra calcular à mão: ~3x² + 4x + 1~, que em ~x=2~ vale 21.
+
+Marcar ~requires_grad=True~ e chamar ~.backward()~ é pedir pro PyTorch montar o grafo computacional e aplicar a regra da cadeia de trás pra frente. Ver ~21~ sair de ~x.grad~ é a prova de que a retropropagação não é mágica: é a mesma derivada que você faria no papel, automatizada.
+
+#+BEGIN_SRC python
+import torch
+
+x = torch.tensor([2.0], requires_grad=True)
+y = x**3 + 2*x**2 + x  # f(x) = x³ + 2x² + x
+y.backward()
+print(x.grad)  # 3*4 + 4*2 + 1 = 21, a derivada em x=2
+#+END_SRC
+
+** Otimizadores: SGD, Momentum, Adam
+
+O gradiente descendente puro (SGD) é ~w = w - lr * grad~. Funciona, mas é lento e fica preso em *saddle points* (pontos planos onde o gradiente é zero, mas que não são mínimos). Momentum adiciona inércia: ~v = β*v + grad; w = w - lr*v~. O acúmulo de velocidade ajuda a atravessar platôs, como uma bola de neve que rola morro abaixo e ganha impulso.
+
+Agora, antes de falar do Adam, preciso explicar duas palavras que dão nome a ele, porque é delas que o nome vem.
+
+A primeira é *momento*. Em estatística, "momento" é uma medida que resume uma distribuição de números. O primeiro momento é a média (onde os valores estão centrados), e o segundo momento é a variância (quão espalhados eles estão). Quando o otimizador guarda a média dos gradientes e a média dos gradientes ao quadrado, ele está, na prática, guardando esses dois momentos.
+
+A segunda é *adaptativo*. No SGD puro, todos os pesos usam o mesmo tamanho de passo (a mesma learning rate). Um método adaptativo dá a *cada* peso o seu próprio passo, ajustado conforme o histórico daquele peso em particular.
+
+Juntando as duas coisas, dá pra entender o nome: /Adaptive Moment Estimation/ significa "estimativa adaptativa de momentos". O algoritmo estima os dois momentos (média e variância) do gradiente e usa essa estimativa pra adaptar o passo de cada peso.
+
+Dito isso, o *Adam* é o padrão da indústria. Ele mantém duas *médias móveis* (valores que misturam o histórico com o presente): uma do gradiente (~m~, o primeiro momento, que funciona como o momentum) e uma do gradiente ao quadrado (~v~, o segundo momento, que mede a escala).
+
+Cada parâmetro ganha sua própria taxa de aprendizado efetiva: parâmetros com gradiente grande dão passos menores, os com gradiente pequeno dão passos maiores. Isso faz o Adam ser robusto a escalas diferentes dos gradientes (comum quando uma camada tem pesos 1000x maiores que outra).
+
+O código abaixo implementa o Adam inteiro em uma classe. O objetivo não é você usar esse código em produção, e sim ver que por trás do nome sofisticado há só duas médias móveis e uma atualização de pesos.
+
+Cada linha corresponde a um pedaço da explicação: ~m~ acumula o gradiente (primeiro momento), ~v~ acumula o quadrado (segundo momento), e a correção por ~(1 - beta^t)~ compensa o fato de as médias começarem em zero. Se você entende esse código, entende o otimizador que treina a maioria dos modelos que existem.
+
+#+BEGIN_SRC python
+import numpy as np
+
+class Adam:
+    def __init__(self, lr=0.001, beta1=0.9, beta2=0.999, eps=1e-8):
+        self.lr, self.b1, self.b2, self.eps = lr, beta1, beta2, eps
+        self.m, self.v, self.t = None, None, 0
+
+    def step(self, w, grad):
+        if self.m is None:
+            self.m = np.zeros_like(w)
+            self.v = np.zeros_like(w)
+        self.t += 1
+        self.m = self.b1 * self.m + (1 - self.b1) * grad   # média do gradiente
+        self.v = self.b2 * self.v + (1 - self.b2) * grad**2  # média do quadrado
+        m_hat = self.m / (1 - self.b1**self.t)
+        v_hat = self.v / (1 - self.b2**self.t)
+        return w - self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
+#+END_SRC
+
+** Otimização convexa e por que redes neurais funcionam mesmo sem ser
+
+Uma função *convexa* tem um único mínimo global (pense numa tigela: não importa onde você solte a bolinha, ela para no fundo). Regressão linear, regressão logística e SVMs são convexos. Isso significa que o gradiente descendente /sempre/ converge pro melhor resultado possível, devagar ou rápido.
+
+Redes neurais não são convexas. A superfície de loss tem milhares de mínimos locais e saddle points. Então por que funcionam? Dois motivos: (1) em altas dimensões, a maioria dos pontos críticos são *saddle points* (onde o gradiente é zero mas não é mínimo), não mínimos locais; (2) redes superparametrizadas (mais parâmetros que dados) tendem a ter paisagens de loss mais "suaves", com muitos mínimos de qualidade similar. Na prática, o Adam acha um deles e a validação confirma se é bom.
+
+*Multiplicadores de Lagrange* e *condições KKT* são a teoria por trás de restrições: L1/L2 podem ser vistas como "minimize a loss, mas mantenha os pesos dentro de uma bola de raio R". É assim que SVMs derivam o kernel trick via formulação dual.
+
+#+BEGIN_QUOTE
+/Em miúdos:/ ~Gradiente~ é a seta que aponta pro topo do morro; você anda no sentido contrário pra descer. ~Learning rate~ é o tamanho do passo: grande demais, você pula o vale; pequeno demais, não sai do lugar. ~Momentum~ é inércia: continue andando na direção que você já estava, mesmo que o chão esteja plano.
+
+~Convexidade~ é garantia de que não tem vale falso: toda descida leva ao fundo de verdade. ~Saddle point~ é um ponto plano que não é mínimo nem máximo: o gradiente é zero, mas você não está no fundo e precisa de momentum pra escapar.
+#+END_QUOTE
+
+* Probabilidade e estatística: como a IA lida com incerteza
+
+Modelos de IA fazem previsões, e previsões são probabilidades. "Este pixel é um gato com 87% de confiança". "A próxima palavra provável é 'cachorro' com probabilidade 0.23". Toda essa confiança é modelada com probabilidade.
+
+** Distribuições, esperança e entropia
+
+Uma *distribuição de probabilidade* descreve quão provável cada resultado é: a lista que diz "isso tem 30% de chance, aquilo tem 5%". A *normal* (Gaussiana, a famosa curva de sino) reina na natureza e nos pesos iniciais de redes neurais (inicialização de Kaiming/He). A *categórica* reina nas saídas de classificação: uma probabilidade pra cada classe possível.
+
+A *entropia* mede incerteza: ~H(P) = -Σ p(x) log(p(x))~. Em palavras: se todos os resultados são igualmente prováveis, a entropia é alta (máxima surpresa). Se um resultado é quase certo, a entropia é baixa. Uma moeda justa (50/50) tem entropia máxima. Uma moeda viciada (100/0) tem entropia zero. A *entropia cruzada* ~H(P, Q)~ mede quão bem a distribuição Q aproxima a verdadeira P. E é exatamente isso que a loss de classificação minimiza: ~CrossEntropy(y_true, y_pred)~.
+
+A *divergência KL* mede a diferença entre duas distribuições: ~KL(P||Q) = H(P,Q) - H(P)~. É usada em VAEs (Variational Autoencoders: aproxime a distribuição latente da normal), RLHF (alinhar o modelo com preferências humanas) e compressão de modelos.
+
+O código abaixo implementa entropia e entropia cruzada do zero pra você ver que são fórmulas de duas linhas. Usamos moedas porque dão números que dá pra conferir: a justa tem entropia máxima de 1 bit, a viciada (90/10) cai pra 0.47.
+
+A entropia cruzada entre as duas é alta, sinal de que a distribuição viciada é uma péssima previsão da justa. É exatamente essa conta que a loss de classificação faz em escala, comparando a previsão do modelo com a resposta verdadeira.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def entropia(p):
+    p = p[p > 0]
+    return -np.sum(p * np.log2(p))
+
+def entropia_cruzada(p, q):
+    q = np.clip(q, 1e-12, 1.0)
+    return -np.sum(p * np.log(q))
+
+# Moeda justa vs viciada
+p_justa = np.array([0.5, 0.5])
+p_viciada = np.array([0.9, 0.1])
+print(entropia(p_justa))    # 1.0 bit (máxima incerteza)
+print(entropia(p_viciada))  # 0.47 bits (quase certo)
+print(entropia_cruzada(p_justa, p_viciada))  # alto = predição ruim
+#+END_SRC
+
+** Bayes: o teorema que atualiza crenças
+
+O *teorema de Bayes* diz como atualizar o que você acredita quando aparece evidência nova: ~P(A|B) = P(B|A) * P(A) / P(B)~. (O ~P(A|B)~ se lê "probabilidade de A dado B".) O ~P(A)~ é o *prior* (o que você acreditava antes). O ~P(B|A)~ é a *verossimilhança* (quão bem a evidência se encaixa na sua crença). O ~P(A|B)~ é o *posterior* (sua crença atualizada).
+
+*Naive Bayes* é o classificador mais simples que existe. Apesar do pressuposto ingênuo de independência entre features ("a palavra 'grátis' não tem nada a ver com 'dinheiro'"), ele funciona surpreendentemente bem pra classificação de texto e spam.
+
+Na prática de deep learning, Bayes aparece discretamente: regularização L2 é equivalente a um prior Gaussiano nos pesos (MAP, Maximum A Posteriori). Dropout é uma aproximação Bayesiana (MC Dropout). O aprendizado online é literalmente atualização Bayesiana sequencial.
+
+O código abaixo implementa um classificador Naive Bayes completo em ~fit~ e ~predict~. O ~fit~ calcula o prior (frequência de cada classe) e a verossimilhança (frequência de cada feature dentro de cada classe), com um +1 pra evitar probabilidade zero. O ~predict~ aplica o teorema de Bayes em espaço de log, somando em vez de multiplicar pra não estourar o float. É o classificador mais simples que existe, e vê-lo inteiro em poucas linhas mostra que Bayes não é só uma fórmula decorada: é uma conta direta.
+
+#+BEGIN_SRC python
+import numpy as np
+
+class NaiveBayes:
+    def fit(self, X, y, n_classes):
+        self.prior = np.bincount(y) / len(y)
+        self.likelihood = np.zeros((n_classes, X.shape[1]))
+        for c in range(n_classes):
+            X_c = X[y == c]
+            self.likelihood[c] = (X_c.sum(axis=0) + 1) / (X_c.sum() + X.shape[1])
+
+    def predict(self, X):
+        log_posterior = X @ np.log(self.likelihood.T) + np.log(self.prior)
+        return np.argmax(log_posterior, axis=1)
+#+END_SRC
+
+** Estatística pra ML: como saber se seu modelo presta
+
+Acurácia sozinha engana. Se 99% dos seus dados são da classe A, um modelo que sempre chuta A tem 99% de acurácia e zero utilidade. Você precisa de mais.
+
+O /teste t pareado/ compara dois modelos nos mesmos folds de validação cruzada: o modelo A é significativamente melhor que o B ou foi sorte? O /bootstrap/ reconstrói o intervalo de confiança de qualquer métrica reamostrando os dados com reposição (sorteando de novo do seu conjunto, muitas vezes, pra ver o quanto a métrica varia). O /tamanho de efeito/ (Cohen's d) mede a magnitude da diferença, não só se ela existe: um modelo pode ser "significativamente" melhor com p < 0.001 mas a diferença prática ser irrelevante.
+
+O *Teorema Central do Limite* (CLT) é o que faz tudo isso funcionar: médias de amostras tendem a uma distribuição normal conforme o tamanho da amostra cresce, independentemente da distribuição original. É por isso que o SGD funciona: o gradiente de um mini-batch é uma média, e o CLT diz que essa média é aproximadamente normal em torno do gradiente verdadeiro.
+
+** Amostragem: como gerar dados sintéticos
+
+*Amostragem* é tirar números aleatórios de uma distribuição. Às vezes você precisa gerar amostras de uma distribuição complicada. A *inversão da CDF* resolve quando você conhece a cumulativa (CDF = a função que soma as probabilidades acumuladas). *Amostragem por rejeição* resolve quando você conhece a densidade e pode envolvê-la numa distribuição mais simples: sorteie um ponto, e aceite-o com base em quão provável ele é.
+
+*MCMC* (Markov Chain Monte Carlo) resolve quando a distribuição é complexa demais pra qualquer envelope simples. O *Metropolis-Hastings* propõe um passo aleatório e aceita ou rejeita baseado em quão melhor o novo ponto é. O *Gibbs* faz isso coordenada por coordenada. São a base da inferência Bayesiana moderna.
+
+E as técnicas de amostragem são o coração dos LLMs: /temperature/ achata ou afia a distribuição de probabilidade (T > 1 = mais criativo, T < 1 = mais determinístico). /top-k/ restringe às k palavras mais prováveis. /top-p/ (nucleus sampling) acumula probabilidade até bater um limiar. O /reparameterization trick/ (z = μ + σ·ε) faz sampling diferenciável, o que torna VAEs treináveis. E /diffusion models/ são literalmente cadeias de amostragem iterativa: parta do ruído puro e vá removendo ruído passo a passo guiado por uma rede neural.
+
+O código abaixo implementa os dois controles que você mexe quando gera texto com um LLM. A função ~temperatura~ divide os logits por T antes do softmax: T menor concentra a probabilidade na opção mais provável, T maior espalha. A função ~top_k~ zera tudo menos as k melhores opções. Usamos um vetor pequeno de 5 logits pra dar pra ler a saída e ver, número a número, como T=0.5 aperta a distribuição e T=2.0 a espalha.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def temperatura(logits, T=1.0):
+    probs = np.exp(logits / T)
+    return probs / probs.sum()
+
+def top_k(logits, k=10):
+    indices = np.argpartition(logits, -k)[-k:]
+    mask = np.ones_like(logits) * -np.inf
+    mask[indices] = logits[indices]
+    probs = np.exp(mask - mask.max())
+    return probs / probs.sum()
+
+logits = np.array([0.1, 0.5, 2.0, 0.3, 1.5])
+
+print("T=1.0:", temperatura(logits, 1.0))  # normal
+print("T=0.5:", temperatura(logits, 0.5))  # mais determinístico
+print("T=2.0:", temperatura(logits, 2.0))  # mais criativo
+print("top-3:", top_k(logits, 3))
+#+END_SRC
+
+** Processos estocásticos
+
+Um *processo estocástico* é uma sequência de variáveis aleatórias indexadas no tempo: em vez de um único número aleatório, um valor que evolui passo a passo. O mais simples é o *passeio aleatório*: a cada passo, jogue uma moeda e ande pra esquerda ou direita. A distância esperada depois de ~n~ passos é ~√n~ (não ~n~, porque os passos se cancelam parcialmente).
+
+*Cadeias de Markov* são processos onde o próximo estado só depende do atual (não de toda a história). A geração de tokens em LLMs é uma cadeia de Markov: cada token é amostrado condicionado no contexto da janela, e o próximo depende do que foi gerado. O *movimento browniano* (versão contínua do passeio aleatório) é a base matemática dos modelos de difusão.
+
+O código abaixo simula um passeio aleatório de 1000 passos e compara a distância observada com a prevista, ~√1000 ≈ 31.6~. A escolha do número de passos é o detalhe importante: com poucos passos a aleatoriedade domina e a previsão falha; com 1000, a média começa a se aproximar da teoria. Ver os dois números próximos é ver, de um jeito que dá pra rodar, o fato surpreendente de que um bêbado que anda aleatoriamente se afasta proporcionalmente à raiz do número de passos.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def random_walk(steps=1000):
+    pos = np.cumsum(np.random.choice([-1, 1], size=steps))
+    return np.sqrt(np.mean(pos**2))  # deve ser ~sqrt(steps)
+
+print(f"Distância esperada: ~{np.sqrt(1000):.1f}")
+print(f"Distância observada: ~{random_walk():.1f}")
+#+END_SRC
+
+* Tópicos aplicados: o que conecta a teoria ao treino real
+
+Os três blocos anteriores cobrem a espinha dorsal. O último bloco cobre ferramentas matemáticas que aparecem em situações específicas de treino e inferência.
+
+** Estabilidade numérica
+
+Computadores representam números com precisão finita (float32, float16, bfloat16). Quando você soma números de magnitudes muito diferentes, os pequenos desaparecem (*underflow*). Quando multiplica números grandes, o resultado excede o representável (*overflow*). Quando subtrai números quase iguais, perde precisão (*cancelamento catastrófico*).
+
+O *log-sum-exp trick* é a solução mais importante: ~log(Σ exp(x_i)) = max(x) + log(Σ exp(x_i - max(x)))~. Subtrair o máximo antes de exponenciar evita overflow (sem isso, ~exp(1000)~ estoura o float). Toda ~CrossEntropyLoss~ do PyTorch faz isso internamente.
+
+*Mixed precision* (AMP) treina com float16 nas operações pesadas (forward, backward) e float32 nas críticas (atualização de pesos). Acelera o treino sem perder qualidade. Bfloat16 é ainda melhor: mesma faixa do float32 (8 bits de expoente), menos precisão nos 7 bits de mantissa, mas o bastante pra gradientes.
+
+O código abaixo mostra o log-sum-exp trick em ação com um caso que quebraria o jeito ingênuo. ~exp(1000)~ estoura qualquer float, então o softmax comum devolveria ~nan~; subtraindo o máximo primeiro, o resultado sai correto: ~[0.33, 0.33, 0.33]~. Usar valores grandes de propósito é o que torna o exemplo didático: é a diferença entre código que funciona e código que silenciosamente devolve lixo numérico.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def softmax_estavel(x):
+    x_max = np.max(x)
+    exp_x = np.exp(x - x_max)
+    return exp_x / exp_x.sum()
+
+def cross_entropy_estavel(logits, target):
+    log_probs = logits - np.log(np.sum(np.exp(logits - logits.max())))
+    return -log_probs[target]
+
+x = np.array([1000, 1000, 1000])  # valores grandes
+print(softmax_estavel(x))  # [0.33, 0.33, 0.33], correto e sem NaN
+#+END_SRC
+
+** Normas e distâncias
+
+A distância entre dois vetores pode ser medida de vários jeitos, e a escolha muda tudo. *Distância Euclidiana* (L2) é a mais comum: a linha reta, a hipotenusa. *Distância Manhattan* (L1) soma as diferenças absolutas: como andar em quarteirões. *Distância Chebyshev* (L∞) pega só a maior diferença entre coordenadas.
+
+*Similaridade de cosseno* mede o ângulo, não a magnitude. É a métrica dominante em NLP e embeddings porque dois textos sobre o mesmo assunto têm vetores que apontam na mesma direção, mesmo que um seja muito mais longo que o outro (magnitudes diferentes). Todo banco vetorial (Qdrant, Pinecone, Weaviate) usa similaridade de cosseno como padrão.
+
+A *regularização L1* (LASSO) produz pesos esparsos: muitos pesos viram exatamente zero, o que é seleção automática de features. *L2* (Ridge) encolhe todos os pesos proporcionalmente, o que é bom pra multicolinearidade.
+
+O código abaixo mede a distância entre os dois vetores mais simples que existem, ~[1,0]~ e ~[0,1]~, os eixos do plano. Eles são perpendiculares, então dá pra prever cada número: L1 dá 2 (andar um quarteirão em cada eixo), L2 dá ~√2 ≈ 1.414~ (a diagonal), e a distância de cosseno dá 1 (ângulo reto). Com vetores tão simples, cada métrica tem um significado visual imediato, e fica claro por que escolher uma ou outra muda o resultado.
+
+#+BEGIN_SRC python
+import numpy as np
+
+a, b = np.array([1, 0]), np.array([0, 1])
+
+print("L1:", np.sum(np.abs(a - b)))                 # 2 (Manhattan)
+print("L2:", np.sqrt(np.sum((a - b)**2)))           # 1.414 (Euclidiana)
+print("Cosseno:", 1 - np.dot(a,b)/(np.linalg.norm(a)*np.linalg.norm(b)))  # 1.0 (ortogonais)
+#+END_SRC
+
+** Redução de dimensionalidade
+
+*Redução de dimensionalidade* é espremer dados de muitas dimensões em poucas, mantendo o essencial. PCA (Principal Component Analysis) encontra as direções de maior variância nos dados e projeta tudo nelas. Você centraliza os dados, calcula a matriz de covariância (que mede como as features variam juntas), extrai os autovetores (componentes principais) e projeta. O gráfico de variância explicada acumulada mostra quantos componentes você precisa pra reter 95% da informação.
+
+t-SNE e UMAP são não-lineares: eles preservam distâncias locais (pontos próximos no espaço original ficam próximos na projeção 2D/3D), mas distorcem as globais. São ferramentas de visualização, não de pré-processamento. Não use t-SNE pra reduzir features antes de treinar; use PCA.
+
+O código abaixo implementa o PCA em seis linhas, sem biblioteca pronta, pra expor cada passo que o scikit-learn esconde. Centralizar, calcular covariância, tirar autovetores, ordenar por autovalor e projetar: é a receita completa. Geramos 200 pontos em 10 dimensões e projetamos em 2; o ~print~ mostra o shape (200,2), confirmando que 10 dimensões viraram 2. Ver o PCA inteiro nesse tamanho desmistifica o que as bibliotecas fazem numa linha.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def pca(X, n_components=2):
+    X_centered = X - X.mean(axis=0)
+    cov = (X_centered.T @ X_centered) / (len(X) - 1)
+    eigenvalues, eigenvectors = np.linalg.eigh(cov)
+    idx = np.argsort(eigenvalues)[::-1]
+    return X_centered @ eigenvectors[:, idx[:n_components]]
+
+X = np.random.randn(200, 10)
+X_proj = pca(X, 2)
+print(X_proj.shape)  # (200, 2)
+#+END_SRC
+
+** Complexos e Fourier
+
+*Números complexos* (~a + bi~, onde ~i² = -1~) são uma ferramenta elegante pra representar rotações. Euler mostrou que ~e^(iθ) = cos(θ) + i·sin(θ)~: a exponencial complexa é um ponto no círculo unitário. Multiplicar por ~e^(iθ)~ gira um vetor em θ radianos.
+
+Os *positional encodings* dos Transformers usam senos e cossenos de diferentes frequências, que, na forma complexa, são simplesmente ~e^(i·pos·freq)~, rotações de ângulos proporcionais à posição da palavra. *RoPE* (Rotary Position Embedding) leva isso ao extremo: gira os vetores de atenção por um ângulo que depende da posição, aplicando uma matriz de rotação 2D a pares de dimensões.
+
+A *Transformada de Fourier* decompõe um sinal em suas frequências constituintes, como um equalizador separa uma música em graves, médios e agudos. A FFT (Cooley-Tukey) faz isso em O(N log N) dividindo e conquistando. O *teorema da convolução* diz que convolução no domínio do tempo = multiplicação no domínio da frequência: ~conv(x, h) = IFFT(FFT(x) * FFT(h))~. Pra kernels grandes, é mais rápido fazer via FFT. O FNet é um transformer que substitui atenção por FFT, indo de O(N²) pra O(N log N).
+
+O código abaixo implementa a DFT (a versão direta da Transformada de Fourier) do zero, em uma linha de multiplicação de matriz. O sinal escolhido, ~[1,2,3,4,3,2,1,0]~, é um pico suave que sobe e desce uma vez, então esperamos ver a maior energia concentrada na frequência fundamental. A DFT direta é O(N²), e entender essa versão simples é o que faz você apreciar por que a FFT, que faz o mesmo em O(N log N), foi um dos algoritmos mais importantes da história.
+
+#+BEGIN_SRC python
+import numpy as np
+
+def dft(x):
+    N = len(x)
+    n = np.arange(N)
+    k = n.reshape((N, 1))
+    return np.dot(np.exp(-2j * np.pi * k * n / N), x)
+
+signal = np.array([1, 2, 3, 4, 3, 2, 1, 0])
+frequencias = np.abs(dft(signal))
+print(frequencias)  # pico na frequência dominante
+#+END_SRC
+
+* O que levar disso
+
+Matemática pra IA não é decoreba de fórmula. É um conjunto de ferramentas mentais que te deixam ler um paper, entender por que seu treino divergiu e saber a diferença entre "tente Adam" e "seu gradiente está explodindo porque os autovalores da RNN passaram de 1".
+
+Se você chegou até aqui, você tem intuição sobre:
+
+- Álgebra linear: vetores, matrizes, transformações, SVD, tensores, einsum, sistemas lineares, grafos e GNNs.
+- Cálculo e otimização: derivadas, gradiente descendente, backpropagation, SGD/Momentum/Adam, convexidade.
+- Probabilidade e estatística: distribuições, entropia, Bayes, Naive Bayes, testes estatísticos, bootstrap.
+- Amostragem: CDF, rejeição, MCMC, temperature/top-k/top-p, reparameterization trick, difusão, processos estocásticos.
+- Tópicos aplicados: estabilidade numérica (log-sum-exp, mixed precision), normas e distâncias (L1/L2/cosseno), PCA/SVD/t-SNE, Fourier/FFT, complexos e RoPE.
+
+Nada disso exige um doutorado. Exige sentar, escrever um ~np.einsum~ de atenção multi-cabeça, ver o output com shape errado, corrigir, e repetir até fazer sentido. A matemática da IA se aprende fazendo.

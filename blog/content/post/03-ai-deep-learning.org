@@ -66,7 +66,7 @@ def xor_forward(x):
     return sigmoid(W2 @ h + b2)
 
 for x in [[0,0], [0,1], [1,0], [1,1]]:
-    print(f"{x} -> {xor_forward(x):.4f}")
+    print(f"{x} -> {xor_forward(x)[0]:.4f}")
 #+END_SRC
 
 O Teorema da Aproximação Universal diz que uma rede com uma única camada escondida e neurônios suficientes pode aproximar qualquer função contínua. Na prática, redes profundas (muitas camadas) são mais eficientes que redes largas (poucas camadas com muitos neurônios). O GPT-3 tem 96 camadas; o GPT-4, mais de 120.

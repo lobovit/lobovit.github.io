@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg">
+  <title>01 - AI Engineering from scratch: setup do zero — lobovit</title>
+  <meta name="description" content="engenharia de software, compiladores, sistemas e programacao">
+  <link rel="stylesheet" href="/css/main.css?v=4">
+  <link rel="stylesheet" href="/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="/vendor/prism/prism-mocha.min.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="site-title" href="/">/home/lobovit_</a>
+    <div class="nav-right">
+      <ul class="nav-links">
+        
+        <li><a href="/page/about/">about</a></li>
+        
+        <li><a href="/page/contact/">contact</a></li>
+        
+      </ul>
+      
+      <a href="https://github.com/lobovit" class="nav-github" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" width="18" height="18"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      
+    </div>
+  </nav>
+
+  <div class="reading-progress" id="reading-progress"></div>
+  <div class="frame">
+    
+<article class="single">
+  <header>
+    <h1>01 - AI Engineering from scratch: setup do zero</h1>
+    <p class="meta">
+      <time>2026-05-27</time>
+       · <span class="tag tag-default">AI</span><span class="tag tag-default">setup</span><span class="tag tag-default">tooling</span><span class="tag tag-default">python</span><span class="tag tag-go">go</span><span class="tag tag-default">gpu</span><span class="tag tag-default">amd</span><span class="tag tag-default">rocm</span><span class="tag tag-default">cuda</span>
+    </p>
+  </header>
+  <div class="content">
+    
+<p>
+Este artigo é uma parte de uma série de outros artigos que pretendo escrever sobre AI Engineering From Scratch baseados no projeto <a href="https://github.com/rohitg00/ai-engineering-from-scratch">ai-engineering-from-scratch</a> de Rohit Ghumare. Portanto, estou assumindo que você já tenha alguma noção e familiaridade com terminal, git, docker etc.</p>
+<p>
+Os artigos cobrem de regressão linear a agentes multi-modelo, passando por CNNs (redes convolucionais, as que reconhecem objetos em imagens), transformers (a arquitetura por trás do GPT e do Claude), RAG (Retrieval-Augmented Generation quando você dá documentos de contexto pro LLM antes de perguntar), fine-tuning (ajustar um modelo pré-treinado com seus próprios dados) e inferência em produção (servir o modelo treinado pra usuários reais). E nenhuma delas funciona se o ambiente não estiver pronto.</p>
+<p>
+A stack que vamos usar é <a href="https://www.python.org">Python</a> + <a href="https://go.dev">Go</a>. Python é o rei do ecossistema de IA, <a href="https://pytorch.org">PyTorch</a>, JAX, transformers, <a href="https://huggingface.co/docs/datasets">datasets</a>, <a href="https://jupyter.org">Jupyter</a>, tudo vive aqui. Go é a linguagem pra construir APIs, agentes, servidores MCP e tudo que precisa ser rápido, compilado e deployável com um binário só. Duas linguagens, zero gordura.</p>
+<div id="outline-container-headline-1" class="outline-2">
+<h2 id="headline-1">
+O ambiente de desenvolvimento
+</h2>
+<div id="outline-text-headline-1" class="outline-text-2">
+<p>
+Antes de qualquer modelo, antes de qualquer dataset, você precisa de um lugar onde o código <em>roda</em>. Não adianta ter o melhor notebook do mundo se o Python não encontra o <a href="https://numpy.org">NumPy</a>, ou se seu agente em Go não compila.</p>
+<p>
+O que vamos fazer aqui: instalar Python (com <code>uv</code>) e Go, nessa ordem. O objetivo é chegar no fim com um terminal onde <code>python</code> e <code>go</code> respondem sem erro e você entende <em>por que</em> cada um está ali. Toda stack de engenharia de IA tem camadas. Se uma falha, a culpa cai na de cima e você nunca sabe onde foi o problema:</p>
+<div class="src src-mermaid">
+<pre tabindex="0"><code class="language-mermaid" data-lang="mermaid">graph TD
+    A[&#34;4. Bibliotecas de IA&lt;br/&gt;PyTorch, JAX, transformers, etc.&#34;] --&gt; B[&#34;3. Runtimes de linguagem&lt;br/&gt;Python 3.12+, Go 1.26+&#34;]
+    B --&gt; C[&#34;2. Gerenciadores de pacote&lt;br/&gt;uv, go mod&#34;]
+    C --&gt; D[&#34;1. Fundação do sistema&lt;br/&gt;OS, shell, git, editor, drivers GPU&#34;]
+
+    classDef l4 fill:#1a1c2e,stroke:#4a4e6b,color:#b8bcd0
+    classDef l3 fill:#1e2040,stroke:#525580,color:#c0c4d8
+    classDef l2 fill:#222450,stroke:#5a5e90,color:#c8cce0
+    classDef l1 fill:#262860,stroke:#6266a0,color:#d0d4e8
+    class A l4
+    class B l3
+    class C l2
+    class D l1</code></pre>
+</div>
+<p>
+Diferentemente do <code>pip</code>, o <a href="https://docs.astral.sh/uv/"><code>uv</code></a> resolve dependências complexas de forma mais confiável. PyTorch + CUDA + torchvision + torchaudio é um grafo de dependências quebra-cabeça que o <code>uv</code> resolve em segundos o que <code>pip</code> leva minutos pra errar. Além disso, <code>uv</code> gerencia versões do Python (não só pacotes), cria virtualenvs e lê <code>pyproject.toml</code> nativamente, tudo numa ferramenta só. Portanto, neste artigo, recomendo usar o uv:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">curl -LsSf https://astral.sh/uv/install.sh <span class="p">|</span> sh
+</span></span><span class="line"><span class="cl">uv python install 3.12
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">uv venv --python 3.12
+</span></span><span class="line"><span class="cl"><span class="nb">source</span> .venv/bin/activate  <span class="c1"># ou .venv\Scripts\activate no Windows</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">uv pip install numpy matplotlib jupyter</span></span></code></pre></div>
+</div>
+<p>
+O <code>jupyter</code> ali não é acidente. <a href="https://jupyter.org">Notebooks</a> são onde você vai prototipar modelos, rodar experimentos e visualizar dados. Toda referência de IA, todo paper com código, usa Jupyter. Rode ele com <code>jupyter notebook</code> e abra <code>localhost:8888</code> no navegador.</p>
+<p>
+Verifique se tudo subiu:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">sys</span><span class="p">;</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;Python </span><span class="si">{</span><span class="n">sys</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span><span class="p">;</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;NumPy </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">__version__</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;Vector: </span><span class="si">{</span><span class="n">a</span><span class="si">}</span><span class="s2">, dot: </span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<hr>
+</div>
+</div>
+<div id="outline-container-headline-2" class="outline-2">
+<h2 id="headline-2">
+Go
+</h2>
+<div id="outline-text-headline-2" class="outline-text-2">
+<p>
+<a href="https://go.dev">Go</a> cuida de todo o resto: APIs de LLM, agentes autônomos, servidores MCP, ferramentas de linha de comando, automação de infra. É a linguagem que você usa quando precisa de performance, deploy simples e zero dependência externa.</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl"><span class="c1"># Linux/macOS</span>
+</span></span><span class="line"><span class="cl">sudo rm -rf /usr/local/go <span class="o">&amp;&amp;</span> curl -sSL https://go.dev/dl/go1.26.7.linux-amd64.tar.gz <span class="p">|</span> sudo tar -C /usr/local -xz
+</span></span><span class="line"><span class="cl"><span class="nb">echo</span> <span class="s1">&#39;export PATH=$PATH:/usr/local/go/bin&#39;</span> &gt;&gt; ~/.bashrc  <span class="c1"># no Mac, use ~/.zshrc</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Windows (PowerShell como admin)</span>
+</span></span><span class="line"><span class="cl">winget install GoLang.Go
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Ou via gvm (gerenciador de versões, similar ao fnm)</span>
+</span></span><span class="line"><span class="cl">bash &lt; &lt;<span class="o">(</span>curl -s -S -L https://raw.githubusercontent.com/moovweb/gvm/master/binds/gvm_install<span class="o">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">source</span> ~/.gvm/scripts/gvm
+</span></span><span class="line"><span class="cl">gvm install go1.26.7
+</span></span><span class="line"><span class="cl">gvm use go1.26.7</span></span></code></pre></div>
+</div>
+<p>
+Verifique:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">go version
+</span></span><span class="line"><span class="cl"><span class="c1"># go version go1.26.7 linux/amd64</span></span></span></code></pre></div>
+</div>
+<hr>
+</div>
+</div>
+<div id="outline-container-headline-3" class="outline-2">
+<h2 id="headline-3">
+GPU: local, nuvem ou Colab?
+</h2>
+<div id="outline-text-headline-3" class="outline-text-2">
+<p>
+Você já tem Python e Go rodando. Agora a pergunta que define se seu treino vai durar 10 minutos ou 8 horas: <em>onde está sua GPU?</em></p>
+<p>
+O que vamos fazer aqui: verificar se você tem GPU local tanto NVIDIA quanto AMD, aprender a usar o <a href="https://colab.research.google.com">Google Colab</a> como alternativa gratuita, e rodar um benchmark pra ver o speedup real. No fim, você vai saber qual opção usar e como instalar o PyTorch certo pro seu hardware.</p>
+<p>
+Treinar em CPU é ok pra aprender. Treinar pra valer em CPU é dormir 8 horas esperando uma <em>epoch</em> (passada completa do modelo por todo o dataset). GPU acelera isso de 50x a 200x. Três opções, nenhuma universalmente melhor:</p>
+<table>
+<thead>
+<tr>
+<th>Opção</th>
+<th>Custo</th>
+<th>Setup</th>
+<th>Ideal para</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPU local (NVIDIA ou AMD)</td>
+<td>$0 (já é sua)</td>
+<td>Instalar driver + PyTorch</td>
+<td>Uso diário, datasets grandes</td>
+</tr>
+<tr>
+<td>Google Colab (T4 grátis)</td>
+<td>$0</td>
+<td>Nenhum</td>
+<td>Experimentos rápidos, sem GPU em casa</td>
+</tr>
+<tr>
+<td>Cloud GPU (Lambda, RunPod)</td>
+<td>$0.20–2.00/h</td>
+<td>SSH + instalação</td>
+<td>Treinamento pesado, modelos grandes</td>
+</tr>
+</tbody>
+</table>
+<p>
+No Colab, a GPU não vem ligada por padrão. Vai no menu superior em <code>Runtime &gt; Change runtime type</code> e seleciona <code>T4 GPU</code>. Sessões expiram depois de 90 minutos de inatividade no tier gratuito.</p>
+<p>
+<strong><strong>Google Colab</strong></strong></p>
+<p>
+O Colab é um Jupyter Notebook hospedado na nuvem do Google, acessível direto pelo navegador. A maior vantagem: acesso gratuito a uma GPU (NVIDIA T4) com PyTorch e CUDA já pré-instalados, sem precisar configurar nada. Basta abrir, ligar o runtime e rodar. A limitação é que a máquina é temporária. Se fechar a aba ou ficar sem atividade, o Google encerra a sessão e apaga variáveis, modelos carregados e arquivos locais não salvos. Pra prototipar e validar ideias, é suficiente. Pra treinos longos, use GPU local ou servidor dedicado.</p>
+<p>
+<strong><strong>Se você tem NVIDIA</strong></strong>, verifique com:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">nvidia-smi</span></span></code></pre></div>
+</div>
+<p>
+Se o <code>nvidia-smi</code> não é reconhecido, o driver NVIDIA não está instalado. No Ubuntu: <code>sudo apt install nvidia-driver-550</code> (ou a versão mais recente). No Fedora: <code>sudo dnf install akmod-nvidia</code>.</p>
+<p>
+Instale o <a href="https://pytorch.org">PyTorch</a> com CUDA:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">uv pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126</span></span></code></pre></div>
+</div>
+<blockquote>
+<p><em>Saiba mais:</em> as versões do CUDA/ROCm e PyTorch mudam rápido. Se o comando acima falhar ou estiver desatualizado, a <a href="https://pytorch.org/get-started/locally/">matriz de instalação oficial do PyTorch</a> te dá o comando exato em 3 cliques.</p>
+</blockquote>
+<p>
+<strong><strong>Se você tem AMD</strong></strong> (como eu), verifique com:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl"><span class="c1"># lspci mostra o hardware de GPU sem precisar de nada instalado</span>
+</span></span><span class="line"><span class="cl">lspci <span class="p">|</span> grep -i vga
+</span></span><span class="line"><span class="cl"><span class="c1"># ou mais específico:</span>
+</span></span><span class="line"><span class="cl">lspci <span class="p">|</span> grep -i amd</span></span></code></pre></div>
+</div>
+<p>
+Se já tem o ROCm instalado:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">rocm-smi
+</span></span><span class="line"><span class="cl">rocminfo <span class="p">|</span> grep -E <span class="s2">&#34;Name:|VRAM&#34;</span></span></span></code></pre></div>
+</div>
+<p>
+Instale o <a href="https://pytorch.org">PyTorch</a> com ROCm:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">uv pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/rocm6.1</span></span></code></pre></div>
+</div>
+<blockquote>
+<p><em>Saiba mais:</em> as versões do ROCm e PyTorch mudam rápido. Se o comando acima falhar, a <a href="https://pytorch.org/get-started/locally/">matriz de instalação oficial</a> te dá o comando certo.</p>
+</blockquote>
+<p>
+O bonito é que, depois de instalado, o código Python é <em>idêntico</em> pros dois. O PyTorch trata ROCm como um backend CUDA-like, você continua usando <code>torch.cuda.is_available()</code> e <code>model.to(&#34;cuda&#34;)</code>, e ele resolve pra você. Não precisa de <code>if nvidia elif amd</code> no código. E no Python, o teste pra ambos:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">torch</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;GPU disponível: </span><span class="si">{</span><span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">():</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;GPU: </span><span class="si">{</span><span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">get_device_name</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;VRAM: </span><span class="si">{</span><span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">get_device_properties</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">total_memory</span> <span class="o">/</span> <span class="mf">1e9</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> GB&#34;</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<p>
+O benchmark que compara CPU e GPU na multiplicação de matrizes 5000x5000:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">torch</span><span class="o">,</span> <span class="nn">time</span>
+</span></span><span class="line"><span class="cl"><span class="n">size</span> <span class="o">=</span> <span class="mi">5000</span>
+</span></span><span class="line"><span class="cl"><span class="n">a_cpu</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">size</span><span class="p">);</span> <span class="n">b_cpu</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">size</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="n">c_cpu</span> <span class="o">=</span> <span class="n">a_cpu</span> <span class="o">@</span> <span class="n">b_cpu</span>
+</span></span><span class="line"><span class="cl"><span class="n">cpu_time</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">start</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;CPU: </span><span class="si">{</span><span class="n">cpu_time</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">s&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">():</span>
+</span></span><span class="line"><span class="cl">    <span class="n">a_gpu</span> <span class="o">=</span> <span class="n">a_cpu</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">&#34;cuda&#34;</span><span class="p">);</span> <span class="n">b_gpu</span> <span class="o">=</span> <span class="n">b_cpu</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">&#34;cuda&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">synchronize</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="n">c_gpu</span> <span class="o">=</span> <span class="n">a_gpu</span> <span class="o">@</span> <span class="n">b_gpu</span>
+</span></span><span class="line"><span class="cl">    <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">synchronize</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="n">gpu_time</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">start</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;GPU: </span><span class="si">{</span><span class="n">gpu_time</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">s&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;Speedup: </span><span class="si">{</span><span class="n">cpu_time</span> <span class="o">/</span> <span class="n">gpu_time</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">x&#34;</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<p>
+Na primeira vez que eu rodei isso na minha AMD, o speedup foi de 140x. Depois disso você nunca mais quer treinar em CPU.</p>
+<blockquote>
+<p><code>CUDA</code> é a plataforma de computação paralela da NVIDIA, é ela que deixa você rodar código na GPU em vez da CPU. <code>ROCm</code> (Radeon Open Compute) é o equivalente da AMD, mesma ideia, implementação diferente, mesma API no <a href="https://pytorch.org">PyTorch</a>. <code>cuDNN</code> é uma biblioteca otimizada de redes neurais que roda em cima do CUDA.</p>
+<p>
+A AMD tem a <code>MIOpen</code> como equivalente. <code>VRAM</code> é a memória de vídeo da GPU, aquele número em GB que limita o tamanho do modelo que você consegue treinar. E <code>device-agnostic</code> é o padrão de código que pergunta &#34;tem GPU?&#34; antes de mandar o modelo pra lá, o <code>model.to(device)</code> que você vai escrever umas mil vezes.</p>
+</blockquote>
+<p>
+<strong>Sem GPU?</strong></p>
+<p>
+A maioria dos tutoriais e experimentos iniciais roda em CPU. Os mais pesados que precisam de GPU geralmente incluem links pro Colab. O device-agnostic pattern que você vai usar o tempo inteiro:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="n">device</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">&#34;cuda&#34;</span> <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="k">else</span> <span class="s2">&#34;cpu&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">model</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<hr>
+</div>
+</div>
+<div id="outline-container-headline-4" class="outline-2">
+<h2 id="headline-4">
+Ferramentas que você vai precisar
+</h2>
+<div id="outline-text-headline-4" class="outline-text-2">
+<p>
+O setup básico tá pronto. Mas conforme você for avançando na série, vai precisar de mais algumas coisas. Aqui vai o essencial pra não travar depois.</p>
+<p>
+<strong><strong>APIs de LLM</strong></strong></p>
+<p>
+Modelos como GPT e Claude rodam em servidores remotamente, você acessa via API. Precisa de uma chave de API (nunca cole no código, use variáveis de ambiente):</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl"><span class="nb">export</span> <span class="nv">ANTHROPIC_API_KEY</span><span class="o">=</span><span class="s2">&#34;sk-ant-...&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nb">export</span> <span class="nv">OPENAI_API_KEY</span><span class="o">=</span><span class="s2">&#34;sk-...&#34;</span></span></span></code></pre></div>
+</div>
+<p>
+A primeira chamada:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">anthropic</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># O SDK busca automaticamente ANTHROPIC_API_KEY do ambiente</span>
+</span></span><span class="line"><span class="cl"><span class="n">client</span> <span class="o">=</span> <span class="n">anthropic</span><span class="o">.</span><span class="n">Anthropic</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">messages</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">model</span><span class="o">=</span><span class="s2">&#34;claude-sonnet-4-20250514&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">max_tokens</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&#34;role&#34;</span><span class="p">:</span> <span class="s2">&#34;user&#34;</span><span class="p">,</span> <span class="s2">&#34;content&#34;</span><span class="p">:</span> <span class="s2">&#34;O que é uma rede neural?&#34;</span><span class="p">}]</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">text</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<p>
+Ver documentação: <a href="https://docs.anthropic.com">Anthropic Docs</a> | <a href="https://platform.openai.com/docs">OpenAI Docs</a></p>
+<p>
+Erros comuns: <code>401</code> (chave errada), <code>429</code> (rate limit, espere), <code>400</code> (corpo malformado).</p>
+<p>
+<strong><strong>Modelos mais baratos pra experimentar</strong></strong></p>
+<p>
+Claude e GPT dominam o hype, mas o token custa caro quando você só quer testar uma ideia. Para prototipar sem medo da fatura, existem alternativas bem mais em conta. O melhor: quase todas falam o protocolo da OpenAI, então o mesmo SDK serve pra todas, trocando só o <code>base_url</code>.</p>
+<ul>
+<li><code>DeepSeek</code>: os modelos V4 (<code>deepseek-v4-flash</code> é o mais barato) custam uma fração do preço do GPT, e a API é compatível com OpenAI e Anthropic.</li>
+<li><code>Kimi</code> (Moonshot AI): o <code>kimi-k3</code> tem 1M de contexto e preço agressivo, bom pra código e tarefas de agente.</li>
+<li><code>GLM</code> (Z.ai): o <code>glm-5.3</code> é o flagship da Zhipu, também compatível com OpenAI e mais em conta.</li>
+</ul>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl"><span class="nb">export</span> <span class="nv">DEEPSEEK_API_KEY</span><span class="o">=</span><span class="s2">&#34;sk-...&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="nb">export</span> <span class="nv">MOONSHOT_API_KEY</span><span class="o">=</span><span class="s2">&#34;sk-...&#34;</span>   <span class="c1"># Kimi</span>
+</span></span><span class="line"><span class="cl"><span class="nb">export</span> <span class="nv">ZAI_API_KEY</span><span class="o">=</span><span class="s2">&#34;...&#34;</span>           <span class="c1"># GLM (Z.ai)</span></span></span></code></pre></div>
+</div>
+<p>
+Como os três seguem o protocolo da OpenAI, um único cliente resolve todos:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">os</span>
+</span></span><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># DeepSeek</span>
+</span></span><span class="line"><span class="cl"><span class="n">deepseek</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&#34;https://api.deepseek.com&#34;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&#34;DEEPSEEK_API_KEY&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">deepseek</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">model</span><span class="o">=</span><span class="s2">&#34;deepseek-v4-flash&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&#34;role&#34;</span><span class="p">:</span> <span class="s2">&#34;user&#34;</span><span class="p">,</span> <span class="s2">&#34;content&#34;</span><span class="p">:</span> <span class="s2">&#34;O que é uma rede neural?&#34;</span><span class="p">}],</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Kimi</span>
+</span></span><span class="line"><span class="cl"><span class="n">kimi</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&#34;https://api.moonshot.ai/v1&#34;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&#34;MOONSHOT_API_KEY&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">kimi</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">model</span><span class="o">=</span><span class="s2">&#34;kimi-k3&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&#34;role&#34;</span><span class="p">:</span> <span class="s2">&#34;user&#34;</span><span class="p">,</span> <span class="s2">&#34;content&#34;</span><span class="p">:</span> <span class="s2">&#34;O que é uma rede neural?&#34;</span><span class="p">}],</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># GLM</span>
+</span></span><span class="line"><span class="cl"><span class="n">glm</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&#34;https://api.z.ai/api/paas/v4/&#34;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">&#34;ZAI_API_KEY&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">glm</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">model</span><span class="o">=</span><span class="s2">&#34;glm-5.3&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&#34;role&#34;</span><span class="p">:</span> <span class="s2">&#34;user&#34;</span><span class="p">,</span> <span class="s2">&#34;content&#34;</span><span class="p">:</span> <span class="s2">&#34;O que é uma rede neural?&#34;</span><span class="p">}],</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<p>
+Os nomes de modelo mudam com frequência; confira a lista atual no console de cada provedor.</p>
+<p>
+Ver documentação: <a href="https://api-docs.deepseek.com">DeepSeek</a> | <a href="https://platform.kimi.ai/docs">Kimi</a> | <a href="https://docs.z.ai">GLM</a></p>
+<p>
+<strong><strong>Modelos locais (grátis, sem API)</strong></strong></p>
+<p>
+Rodar o modelo na sua própria GPU é o jeito mais barato de todos: custo zero, sem rate limit, e os dados não saem da sua máquina. A ferramenta é o <a href="https://ollama.com">Ollama</a>, que usa ROCm na sua AMD automaticamente. Modelos de <code>9B</code> de parâmetros rodam confortáveis em GPUs de 12 a 16 GB de VRAM.</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">curl -fsSL https://ollama.com/install.sh <span class="p">|</span> sh
+</span></span><span class="line"><span class="cl">ollama pull gemma4:12b
+</span></span><span class="line"><span class="cl">ollama run gemma4:12b</span></span></code></pre></div>
+</div>
+<p>
+Sugestões na faixa dos 9B (rode com <code>ollama run &lt;modelo&gt;</code>):</p>
+<ul>
+<li><code>gemma4:12b</code>: 12B multimodal do Google, ~7.6 GB</li>
+<li><code>qwen3.6:27b</code>: 27B focado em código/agente (pede mais VRAM)</li>
+<li><code>qwen3:8b</code>: 8B, bom equilíbrio pra uma GPU de 16 GB</li>
+<li><code>llama3.1:8b</code>: 8B, o clássico da Meta</li>
+</ul>
+<p>O Ollama expõe uma API compatível com OpenAI em <code>localhost:11434</code>, então o mesmo cliente de cima funciona localmente:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">openai</span> <span class="kn">import</span> <span class="n">OpenAI</span>
+</span></span><span class="line"><span class="cl"><span class="n">client</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">&#34;http://localhost:11434/v1&#34;</span><span class="p">,</span> <span class="n">api_key</span><span class="o">=</span><span class="s2">&#34;ollama&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="n">model</span><span class="o">=</span><span class="s2">&#34;gemma4:12b&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">    <span class="n">messages</span><span class="o">=</span><span class="p">[{</span><span class="s2">&#34;role&#34;</span><span class="p">:</span> <span class="s2">&#34;user&#34;</span><span class="p">,</span> <span class="s2">&#34;content&#34;</span><span class="p">:</span> <span class="s2">&#34;O que é uma rede neural?&#34;</span><span class="p">}],</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+<p>
+<strong><strong>Ambientes Python por projeto</strong></strong></p>
+<p>
+Cada projeto de IA deve ter seu próprio <code>.venv</code>. PyTorch 2.4 quebra com PyTorch 2.1. O <code>uv</code> que instalamos já resolve isso:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">uv venv                        <span class="c1"># cria .venv/ no projeto</span>
+</span></span><span class="line"><span class="cl"><span class="nb">source</span> .venv/bin/activate       <span class="c1"># ativa</span>
+</span></span><span class="line"><span class="cl">uv pip install torch            <span class="c1"># instala só nesse ambiente</span></span></span></code></pre></div>
+</div>
+<p>
+Projetos maiores usam <code>pyproject.toml</code> pra declarar dependências e <code>uv.lock</code> pra travar versões exatas.</p>
+<p>
+<strong><strong><a href="https://docs.docker.com">Docker</a></strong></strong></p>
+<p>
+Pra rodar em qualquer máquina sem &#34;na minha máquina funciona&#34;. Dockerfile mínimo com GPU (salve como <code>Dockerfile</code>):</p>
+<div class="src src-dockerfile">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-dockerfile" data-lang="dockerfile"><span class="line"><span class="cl"><span class="k">FROM</span><span class="w"> </span><span class="s">nvidia/cuda:12.6.3-devel-ubuntu24.04</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="k">ENV</span> <span class="nv">DEBIAN_FRONTEND</span><span class="o">=</span>noninteractive
+</span></span><span class="line"><span class="cl"><span class="k">RUN</span> apt-get update <span class="o">&amp;&amp;</span> apt-get install -y --no-install-recommends <span class="se">\
+</span></span></span><span class="line"><span class="cl">    python3.12 python3.12-venv python3.12-dev git curl <span class="se">\
+</span></span></span><span class="line"><span class="cl">    <span class="o">&amp;&amp;</span> rm -rf /var/lib/apt/lists/*<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="k">RUN</span> curl -LsSf https://astral.sh/uv/install.sh <span class="p">|</span> sh<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="k">ENV</span> <span class="nv">PATH</span><span class="o">=</span><span class="s2">&#34;/root/.local/bin:</span><span class="nv">$PATH</span><span class="s2">&#34;</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="k">WORKDIR</span><span class="w"> </span><span class="s">/workspace</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="k">RUN</span> uv pip install --system --break-system-packages <span class="se">\
+</span></span></span><span class="line"><span class="cl">    torch torchvision torchaudio <span class="se">\
+</span></span></span><span class="line"><span class="cl">    --index-url https://download.pytorch.org/whl/cu126</span></span></code></pre></div>
+</div>
+<p>
+Builda e roda:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">docker build -t ai-dev .
+</span></span><span class="line"><span class="cl">docker run --rm -it --gpus all -v <span class="k">$(</span><span class="nb">pwd</span><span class="k">)</span>:/workspace ai-dev python -c <span class="s2">&#34;import torch; print(torch.cuda.is_available())&#34;</span></span></span></code></pre></div>
+</div>
+<p>
+AMD: troque o <code>FROM</code> por <code>ubuntu:24.04</code>, use <code>--index-url .../whl/rocm6.1</code>, e troque <code>--gpus all</code> por <code>--device=/dev/kfd --device=/dev/dri</code>.</p>
+<p>
+<strong><strong>Datasets</strong></strong></p>
+<p>
+A <a href="https://huggingface.co/docs/datasets">biblioteca <code>datasets</code> da Hugging Face</a> carrega dados com uma linha:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">uv pip install datasets</span></span></code></pre></div>
+</div>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">from</span> <span class="nn">datasets</span> <span class="kn">import</span> <span class="n">load_dataset</span>
+</span></span><span class="line"><span class="cl"><span class="n">dataset</span> <span class="o">=</span> <span class="n">load_dataset</span><span class="p">(</span><span class="s2">&#34;imdb&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">dataset</span><span class="p">[</span><span class="s2">&#34;train&#34;</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span></span></span></code></pre></div>
+</div>
+<p>
+<strong><strong>Monitoramento de GPU</strong></strong></p>
+<p>
+Verifique o uso da GPU em tempo real:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl"><span class="c1"># NVIDIA</span>
+</span></span><span class="line"><span class="cl">nvidia-smi
+</span></span><span class="line"><span class="cl">watch -n1 nvidia-smi
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># AMD</span>
+</span></span><span class="line"><span class="cl">rocm-smi
+</span></span><span class="line"><span class="cl">watch -n1 rocm-smi</span></span></code></pre></div>
+</div>
+<p>
+Alias útil pra adicionar ao <code>/.bashrc</code>: <code>alias gpu=&#39;nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader&#39;</code></p>
+<p>
+<strong><strong>Debugging</strong></strong></p>
+<p>
+Código de IA falha diferente. Um treino mal configurado roda 8 horas e produz um modelo que prevê a média. Sem erro nenhum. As ferramentas:</p>
+<ul>
+<li><code>print</code> com <code>tensor.shape</code>, <code>tensor.device</code>, <code>tensor.isnan().any()</code></li>
+<li><code>breakpoint()</code> condicional no loop de treino</li>
+<li><code>torch.cuda.memory_allocated()</code> pra checar VRAM</li>
+</ul>
+<p>O debug de IA opera em três níveis: Python padrão, operações com tensores e dinâmica de treino. A maioria dos bugs vive nos dois primeiros.</p>
+<hr>
+</div>
+</div>
+<div id="outline-container-headline-5" class="outline-2">
+<h2 id="headline-5">
+O que levar disso
+</h2>
+<div id="outline-text-headline-5" class="outline-text-2">
+<p>
+Três verificações que confirmam que o ambiente tá pronto:</p>
+<div class="src src-bash">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">python -c <span class="s2">&#34;import torch; print(torch.cuda.is_available())&#34;</span>  <span class="c1"># True se GPU ok</span>
+</span></span><span class="line"><span class="cl">go version                                                    <span class="c1"># Go instalado</span>
+</span></span><span class="line"><span class="cl">nvidia-smi  <span class="c1"># ou rocm-smi                                    # Driver GPU ok</span></span></span></code></pre></div>
+</div>
+<p>
+O que você tem agora: Python com <code>uv</code>, Go, GPU com PyTorch instalado. É o suficiente pra rodar qualquer coisa da série sem travar em configuração.</p>
+<p>
+Com o ambiente pronto, o próximo passo é entender <em>o que</em> está acontecendo dentro do modelo quando ele treina. Não adianta ter PyTorch rodando se você não sabe o que é um gradiente, por que o loss virou NaN ou como o Adam decide ajustar os pesos.</p>
+<p>
+A matemática da IA não é decoreba de fórmula, é o vocabulário que te liga ao que o código faz por baixo. O próximo artigo cobre exatamente isso.</p>
+<blockquote>
+<p><em>Scripts e Dockerfiles deste artigo:</em> <a href="https://github.com/lobovit/ailearning/tree/main/01-setup">github.com/lobovit/ailearning/01-setup</a></p>
+</blockquote>
+</div>
+</div>
+
+  </div>
+</article>
+
+  </div>
+
+  <footer>
+    <div class="footer-inner">
+      <p>&copy; 2026 lobovit</p>
+    </div>
+  </footer>
+
+<script>window.Prism = window.Prism || {}; Prism.manual = true;</script>
+<script src="/vendor/prism/prism-core.min.js"></script>
+<script src="/vendor/prism/prism-clike.min.js"></script>
+<script src="/vendor/prism/prism-bash.min.js"></script>
+<script src="/vendor/prism/prism-c.min.js"></script>
+<script src="/vendor/prism/prism-cpp.min.js"></script>
+<script src="/vendor/prism/prism-rust.min.js"></script>
+<script src="/vendor/prism/prism-go.min.js"></script>
+<script src="/vendor/prism/prism-javascript.min.js"></script>
+<script src="/vendor/prism/prism-typescript.min.js"></script>
+<script src="/vendor/prism/prism-clojure.min.js"></script>
+<script src="/vendor/prism/prism-lisp.min.js"></script>
+<script src="/vendor/prism/prism-swift.min.js"></script>
+<script src="/vendor/prism/prism-zig.min.js"></script>
+<script src="/vendor/prism/prism-sql.min.js"></script>
+<script src="/vendor/prism/prism-autoloader.min.js"></script>
+<script src="/vendor/mermaid/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: {
+    fontFamily: '"Inter", system-ui, sans-serif',
+    fontSize: '14px',
+    primaryColor: '#1e1e28',
+    primaryTextColor: '#d4d4e0',
+    primaryBorderColor: '#25252f',
+    lineColor: '#7c9aff',
+    secondaryColor: '#13131a',
+    tertiaryColor: '#18181f'
+  }});
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('code.language-mermaid').forEach(function(el) {
+      var mDiv = document.createElement('div');
+      mDiv.className = 'mermaid';
+      mDiv.textContent = el.textContent;
+      var wrap = el.closest('.src-mermaid') || el.closest('.src') || el.closest('.highlight') || el.parentElement;
+      if (wrap) wrap.replaceWith(mDiv);
+    });
+    mermaid.run();
+  });
+</script>
+  <button class="back-to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">^ top</button>
+  <script>
+    document.querySelectorAll('.content table').forEach(function(t) {
+      if (t.closest('.table-wrapper')) return;
+      var w = document.createElement('div');
+      w.className = 'table-wrapper';
+      t.parentNode.insertBefore(w, t);
+      w.appendChild(t);
+    });
+  </script>
+  <script>
+    var btn = document.querySelector('.back-to-top');
+    var progress = document.getElementById('reading-progress');
+    window.addEventListener('scroll', function() {
+      btn.classList.toggle('visible', window.scrollY > 400);
+      var scrollTop = window.scrollY;
+      var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      var scrollPercent = (scrollTop / docHeight) * 100;
+      progress.style.width = scrollPercent + '%';
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,413 @@
++++
+title = "01 - AI Engineering from scratch: setup do zero"
+description = "Tudo que você precisa configurar antes de escrever uma única linha de PyTorch, do Python ao PyTorch com GPU"
+date = 2026-05-27T10:00:00-03:00
+tags = ["AI", "setup", "tooling", "python", "go", "gpu", "amd", "rocm", "cuda"]
+draft = false
+weight = 1
+author = "Vitor Lobo Ramos"
++++
+
+
+Este artigo é uma parte de uma série de outros artigos que pretendo escrever sobre AI Engineering From Scratch baseados no projeto [[https://github.com/rohitg00/ai-engineering-from-scratch][ai-engineering-from-scratch]] de Rohit Ghumare. Portanto, estou assumindo que você já tenha alguma noção e familiaridade com terminal, git, docker etc.
+
+Os artigos cobrem de regressão linear a agentes multi-modelo, passando por CNNs (redes convolucionais, as que reconhecem objetos em imagens), transformers (a arquitetura por trás do GPT e do Claude), RAG (Retrieval-Augmented Generation quando você dá documentos de contexto pro LLM antes de perguntar), fine-tuning (ajustar um modelo pré-treinado com seus próprios dados) e inferência em produção (servir o modelo treinado pra usuários reais). E nenhuma delas funciona se o ambiente não estiver pronto.
+
+A stack que vamos usar é [[https://www.python.org][Python]] + [[https://go.dev][Go]]. Python é o rei do ecossistema de IA, [[https://pytorch.org][PyTorch]], JAX, transformers, [[https://huggingface.co/docs/datasets][datasets]], [[https://jupyter.org][Jupyter]], tudo vive aqui. Go é a linguagem pra construir APIs, agentes, servidores MCP e tudo que precisa ser rápido, compilado e deployável com um binário só. Duas linguagens, zero gordura.
+
+* O ambiente de desenvolvimento
+
+Antes de qualquer modelo, antes de qualquer dataset, você precisa de um lugar onde o código /roda/. Não adianta ter o melhor notebook do mundo se o Python não encontra o [[https://numpy.org][NumPy]], ou se seu agente em Go não compila.
+
+O que vamos fazer aqui: instalar Python (com ~uv~) e Go, nessa ordem. O objetivo é chegar no fim com um terminal onde ~python~ e ~go~ respondem sem erro e você entende /por que/ cada um está ali. Toda stack de engenharia de IA tem camadas. Se uma falha, a culpa cai na de cima e você nunca sabe onde foi o problema:
+
+#+BEGIN_SRC mermaid
+graph TD
+    A["4. Bibliotecas de IA<br/>PyTorch, JAX, transformers, etc."] --> B["3. Runtimes de linguagem<br/>Python 3.12+, Go 1.26+"]
+    B --> C["2. Gerenciadores de pacote<br/>uv, go mod"]
+    C --> D["1. Fundação do sistema<br/>OS, shell, git, editor, drivers GPU"]
+
+    classDef l4 fill:#1a1c2e,stroke:#4a4e6b,color:#b8bcd0
+    classDef l3 fill:#1e2040,stroke:#525580,color:#c0c4d8
+    classDef l2 fill:#222450,stroke:#5a5e90,color:#c8cce0
+    classDef l1 fill:#262860,stroke:#6266a0,color:#d0d4e8
+    class A l4
+    class B l3
+    class C l2
+    class D l1
+#+END_SRC
+
+Diferentemente do ~pip~, o [[https://docs.astral.sh/uv/][~uv~]] resolve dependências complexas de forma mais confiável. PyTorch + CUDA + torchvision + torchaudio é um grafo de dependências quebra-cabeça que o ~uv~ resolve em segundos o que ~pip~ leva minutos pra errar. Além disso, ~uv~ gerencia versões do Python (não só pacotes), cria virtualenvs e lê ~pyproject.toml~ nativamente, tudo numa ferramenta só. Portanto, neste artigo, recomendo usar o uv:
+
+#+BEGIN_SRC bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv python install 3.12
+
+uv venv --python 3.12
+source .venv/bin/activate  # ou .venv\Scripts\activate no Windows
+
+uv pip install numpy matplotlib jupyter
+#+END_SRC
+
+O ~jupyter~ ali não é acidente. [[https://jupyter.org][Notebooks]] são onde você vai prototipar modelos, rodar experimentos e visualizar dados. Toda referência de IA, todo paper com código, usa Jupyter. Rode ele com ~jupyter notebook~ e abra ~localhost:8888~ no navegador.
+
+Verifique se tudo subiu:
+
+#+BEGIN_SRC python
+import sys; print(f"Python {sys.version}")
+import numpy as np; print(f"NumPy {np.__version__}")
+a = np.array([1, 2, 3])
+print(f"Vector: {a}, dot: {np.dot(a, a)}")
+#+END_SRC
+
+-----
+
+* Go
+
+[[https://go.dev][Go]] cuida de todo o resto: APIs de LLM, agentes autônomos, servidores MCP, ferramentas de linha de comando, automação de infra. É a linguagem que você usa quando precisa de performance, deploy simples e zero dependência externa.
+
+#+BEGIN_SRC bash
+# Linux/macOS
+sudo rm -rf /usr/local/go && curl -sSL https://go.dev/dl/go1.26.7.linux-amd64.tar.gz | sudo tar -C /usr/local -xz
+echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc  # no Mac, use ~/.zshrc
+
+# Windows (PowerShell como admin)
+winget install GoLang.Go
+
+# Ou via gvm (gerenciador de versões, similar ao fnm)
+bash < <(curl -s -S -L https://raw.githubusercontent.com/moovweb/gvm/master/binds/gvm_install)
+source ~/.gvm/scripts/gvm
+gvm install go1.26.7
+gvm use go1.26.7
+#+END_SRC
+
+Verifique:
+
+#+BEGIN_SRC bash
+go version
+# go version go1.26.7 linux/amd64
+#+END_SRC
+
+-----
+
+* GPU: local, nuvem ou Colab?
+
+Você já tem Python e Go rodando. Agora a pergunta que define se seu treino vai durar 10 minutos ou 8 horas: /onde está sua GPU?/
+
+O que vamos fazer aqui: verificar se você tem GPU local tanto NVIDIA quanto AMD, aprender a usar o [[https://colab.research.google.com][Google Colab]] como alternativa gratuita, e rodar um benchmark pra ver o speedup real. No fim, você vai saber qual opção usar e como instalar o PyTorch certo pro seu hardware.
+
+Treinar em CPU é ok pra aprender. Treinar pra valer em CPU é dormir 8 horas esperando uma /epoch/ (passada completa do modelo por todo o dataset). GPU acelera isso de 50x a 200x. Três opções, nenhuma universalmente melhor:
+
+| Opção | Custo | Setup | Ideal para |
+|-------+-------+-------+------------|
+| GPU local (NVIDIA ou AMD) | $0 (já é sua) | Instalar driver + PyTorch | Uso diário, datasets grandes |
+| Google Colab (T4 grátis) | $0 | Nenhum | Experimentos rápidos, sem GPU em casa |
+| Cloud GPU (Lambda, RunPod) | $0.20–2.00/h | SSH + instalação | Treinamento pesado, modelos grandes |
+
+No Colab, a GPU não vem ligada por padrão. Vai no menu superior em ~Runtime > Change runtime type~ e seleciona ~T4 GPU~. Sessões expiram depois de 90 minutos de inatividade no tier gratuito.
+
+**Google Colab**
+
+O Colab é um Jupyter Notebook hospedado na nuvem do Google, acessível direto pelo navegador. A maior vantagem: acesso gratuito a uma GPU (NVIDIA T4) com PyTorch e CUDA já pré-instalados, sem precisar configurar nada. Basta abrir, ligar o runtime e rodar. A limitação é que a máquina é temporária. Se fechar a aba ou ficar sem atividade, o Google encerra a sessão e apaga variáveis, modelos carregados e arquivos locais não salvos. Pra prototipar e validar ideias, é suficiente. Pra treinos longos, use GPU local ou servidor dedicado.
+
+**Se você tem NVIDIA**, verifique com:
+
+#+BEGIN_SRC bash
+nvidia-smi
+#+END_SRC
+
+Se o ~nvidia-smi~ não é reconhecido, o driver NVIDIA não está instalado. No Ubuntu: ~sudo apt install nvidia-driver-550~ (ou a versão mais recente). No Fedora: ~sudo dnf install akmod-nvidia~.
+
+Instale o [[https://pytorch.org][PyTorch]] com CUDA:
+
+#+BEGIN_SRC bash
+uv pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
+#+END_SRC
+
+#+BEGIN_QUOTE
+/Saiba mais:/ as versões do CUDA/ROCm e PyTorch mudam rápido. Se o comando acima falhar ou estiver desatualizado, a [[https://pytorch.org/get-started/locally/][matriz de instalação oficial do PyTorch]] te dá o comando exato em 3 cliques.
+#+END_QUOTE
+
+**Se você tem AMD** (como eu), verifique com:
+
+#+BEGIN_SRC bash
+# lspci mostra o hardware de GPU sem precisar de nada instalado
+lspci | grep -i vga
+# ou mais específico:
+lspci | grep -i amd
+#+END_SRC
+
+Se já tem o ROCm instalado:
+
+#+BEGIN_SRC bash
+rocm-smi
+rocminfo | grep -E "Name:|VRAM"
+#+END_SRC
+
+Instale o [[https://pytorch.org][PyTorch]] com ROCm:
+
+#+BEGIN_SRC bash
+uv pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/rocm6.1
+#+END_SRC
+
+#+BEGIN_QUOTE
+/Saiba mais:/ as versões do ROCm e PyTorch mudam rápido. Se o comando acima falhar, a [[https://pytorch.org/get-started/locally/][matriz de instalação oficial]] te dá o comando certo.
+#+END_QUOTE
+
+O bonito é que, depois de instalado, o código Python é /idêntico/ pros dois. O PyTorch trata ROCm como um backend CUDA-like, você continua usando ~torch.cuda.is_available()~ e ~model.to("cuda")~, e ele resolve pra você. Não precisa de ~if nvidia elif amd~ no código. E no Python, o teste pra ambos:
+
+#+BEGIN_SRC python
+import torch
+print(f"GPU disponível: {torch.cuda.is_available()}")
+if torch.cuda.is_available():
+    print(f"GPU: {torch.cuda.get_device_name(0)}")
+    print(f"VRAM: {torch.cuda.get_device_properties(0).total_memory / 1e9:.1f} GB")
+#+END_SRC
+
+O benchmark que compara CPU e GPU na multiplicação de matrizes 5000x5000:
+
+#+BEGIN_SRC python
+import torch, time
+size = 5000
+a_cpu = torch.randn(size, size); b_cpu = torch.randn(size, size)
+
+start = time.time()
+c_cpu = a_cpu @ b_cpu
+cpu_time = time.time() - start
+print(f"CPU: {cpu_time:.3f}s")
+
+if torch.cuda.is_available():
+    a_gpu = a_cpu.to("cuda"); b_gpu = b_cpu.to("cuda")
+    torch.cuda.synchronize()
+    start = time.time()
+    c_gpu = a_gpu @ b_gpu
+    torch.cuda.synchronize()
+    gpu_time = time.time() - start
+    print(f"GPU: {gpu_time:.3f}s")
+    print(f"Speedup: {cpu_time / gpu_time:.0f}x")
+#+END_SRC
+
+Na primeira vez que eu rodei isso na minha AMD, o speedup foi de 140x. Depois disso você nunca mais quer treinar em CPU.
+
+#+BEGIN_QUOTE
+~CUDA~ é a plataforma de computação paralela da NVIDIA, é ela que deixa você rodar código na GPU em vez da CPU. ~ROCm~ (Radeon Open Compute) é o equivalente da AMD, mesma ideia, implementação diferente, mesma API no [[https://pytorch.org][PyTorch]]. ~cuDNN~ é uma biblioteca otimizada de redes neurais que roda em cima do CUDA.
+
+A AMD tem a ~MIOpen~ como equivalente. ~VRAM~ é a memória de vídeo da GPU, aquele número em GB que limita o tamanho do modelo que você consegue treinar. E ~device-agnostic~ é o padrão de código que pergunta "tem GPU?" antes de mandar o modelo pra lá, o ~model.to(device)~ que você vai escrever umas mil vezes.
+#+END_QUOTE
+
+*Sem GPU?*
+
+A maioria dos tutoriais e experimentos iniciais roda em CPU. Os mais pesados que precisam de GPU geralmente incluem links pro Colab. O device-agnostic pattern que você vai usar o tempo inteiro:
+
+#+BEGIN_SRC python
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+model = model.to(device)
+#+END_SRC
+
+-----
+
+* Ferramentas que você vai precisar
+
+O setup básico tá pronto. Mas conforme você for avançando na série, vai precisar de mais algumas coisas. Aqui vai o essencial pra não travar depois.
+
+**APIs de LLM**
+
+Modelos como GPT e Claude rodam em servidores remotamente, você acessa via API. Precisa de uma chave de API (nunca cole no código, use variáveis de ambiente):
+
+#+BEGIN_SRC bash
+export ANTHROPIC_API_KEY="sk-ant-..."
+export OPENAI_API_KEY="sk-..."
+#+END_SRC
+
+A primeira chamada:
+
+#+BEGIN_SRC python
+import anthropic
+# O SDK busca automaticamente ANTHROPIC_API_KEY do ambiente
+client = anthropic.Anthropic()
+response = client.messages.create(
+    model="claude-sonnet-4-20250514",
+    max_tokens=256,
+    messages=[{"role": "user", "content": "O que é uma rede neural?"}]
+)
+print(response.content[0].text)
+#+END_SRC
+
+Ver documentação: [[https://docs.anthropic.com][Anthropic Docs]] | [[https://platform.openai.com/docs][OpenAI Docs]]
+
+Erros comuns: ~401~ (chave errada), ~429~ (rate limit, espere), ~400~ (corpo malformado).
+
+**Modelos mais baratos pra experimentar**
+
+Claude e GPT dominam o hype, mas o token custa caro quando você só quer testar uma ideia. Para prototipar sem medo da fatura, existem alternativas bem mais em conta. O melhor: quase todas falam o protocolo da OpenAI, então o mesmo SDK serve pra todas, trocando só o ~base_url~.
+
+- ~DeepSeek~: os modelos V4 (~deepseek-v4-flash~ é o mais barato) custam uma fração do preço do GPT, e a API é compatível com OpenAI e Anthropic.
+- ~Kimi~ (Moonshot AI): o ~kimi-k3~ tem 1M de contexto e preço agressivo, bom pra código e tarefas de agente.
+- ~GLM~ (Z.ai): o ~glm-5.3~ é o flagship da Zhipu, também compatível com OpenAI e mais em conta.
+
+#+BEGIN_SRC bash
+export DEEPSEEK_API_KEY="sk-..."
+export MOONSHOT_API_KEY="sk-..."   # Kimi
+export ZAI_API_KEY="..."           # GLM (Z.ai)
+#+END_SRC
+
+Como os três seguem o protocolo da OpenAI, um único cliente resolve todos:
+
+#+BEGIN_SRC python
+import os
+from openai import OpenAI
+
+# DeepSeek
+deepseek = OpenAI(base_url="https://api.deepseek.com", api_key=os.environ["DEEPSEEK_API_KEY"])
+print(deepseek.chat.completions.create(
+    model="deepseek-v4-flash",
+    messages=[{"role": "user", "content": "O que é uma rede neural?"}],
+).choices[0].message.content)
+
+# Kimi
+kimi = OpenAI(base_url="https://api.moonshot.ai/v1", api_key=os.environ["MOONSHOT_API_KEY"])
+print(kimi.chat.completions.create(
+    model="kimi-k3",
+    messages=[{"role": "user", "content": "O que é uma rede neural?"}],
+).choices[0].message.content)
+
+# GLM
+glm = OpenAI(base_url="https://api.z.ai/api/paas/v4/", api_key=os.environ["ZAI_API_KEY"])
+print(glm.chat.completions.create(
+    model="glm-5.3",
+    messages=[{"role": "user", "content": "O que é uma rede neural?"}],
+).choices[0].message.content)
+#+END_SRC
+
+Os nomes de modelo mudam com frequência; confira a lista atual no console de cada provedor.
+
+Ver documentação: [[https://api-docs.deepseek.com][DeepSeek]] | [[https://platform.kimi.ai/docs][Kimi]] | [[https://docs.z.ai][GLM]]
+
+**Modelos locais (grátis, sem API)**
+
+Rodar o modelo na sua própria GPU é o jeito mais barato de todos: custo zero, sem rate limit, e os dados não saem da sua máquina. A ferramenta é o [[https://ollama.com][Ollama]], que usa ROCm na sua AMD automaticamente. Modelos de ~9B~ de parâmetros rodam confortáveis em GPUs de 12 a 16 GB de VRAM.
+
+#+BEGIN_SRC bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull gemma4:12b
+ollama run gemma4:12b
+#+END_SRC
+
+Sugestões na faixa dos 9B (rode com ~ollama run <modelo>~):
+
+- ~gemma4:12b~: 12B multimodal do Google, ~7.6 GB
+- ~qwen3.6:27b~: 27B focado em código/agente (pede mais VRAM)
+- ~qwen3:8b~: 8B, bom equilíbrio pra uma GPU de 16 GB
+- ~llama3.1:8b~: 8B, o clássico da Meta
+
+O Ollama expõe uma API compatível com OpenAI em ~localhost:11434~, então o mesmo cliente de cima funciona localmente:
+
+#+BEGIN_SRC python
+from openai import OpenAI
+client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+print(client.chat.completions.create(
+    model="gemma4:12b",
+    messages=[{"role": "user", "content": "O que é uma rede neural?"}],
+).choices[0].message.content)
+#+END_SRC
+
+**Ambientes Python por projeto**
+
+Cada projeto de IA deve ter seu próprio ~.venv~. PyTorch 2.4 quebra com PyTorch 2.1. O ~uv~ que instalamos já resolve isso:
+
+#+BEGIN_SRC bash
+uv venv                        # cria .venv/ no projeto
+source .venv/bin/activate       # ativa
+uv pip install torch            # instala só nesse ambiente
+#+END_SRC
+
+Projetos maiores usam ~pyproject.toml~ pra declarar dependências e ~uv.lock~ pra travar versões exatas.
+
+**[[https://docs.docker.com][Docker]]**
+
+Pra rodar em qualquer máquina sem "na minha máquina funciona". Dockerfile mínimo com GPU (salve como ~Dockerfile~):
+
+#+BEGIN_SRC dockerfile
+FROM nvidia/cuda:12.6.3-devel-ubuntu24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.12 python3.12-venv python3.12-dev git curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+ENV PATH="/root/.local/bin:$PATH"
+WORKDIR /workspace
+RUN uv pip install --system --break-system-packages \
+    torch torchvision torchaudio \
+    --index-url https://download.pytorch.org/whl/cu126
+#+END_SRC
+
+Builda e roda:
+
+#+BEGIN_SRC bash
+docker build -t ai-dev .
+docker run --rm -it --gpus all -v $(pwd):/workspace ai-dev python -c "import torch; print(torch.cuda.is_available())"
+#+END_SRC
+
+AMD: troque o ~FROM~ por ~ubuntu:24.04~, use ~--index-url .../whl/rocm6.1~, e troque ~--gpus all~ por ~--device=/dev/kfd --device=/dev/dri~.
+
+**Datasets**
+
+A [[https://huggingface.co/docs/datasets][biblioteca ~datasets~ da Hugging Face]] carrega dados com uma linha:
+
+#+BEGIN_SRC bash
+uv pip install datasets
+#+END_SRC
+
+#+BEGIN_SRC python
+from datasets import load_dataset
+dataset = load_dataset("imdb")
+print(dataset["train"][0])
+#+END_SRC
+
+**Monitoramento de GPU**
+
+Verifique o uso da GPU em tempo real:
+
+#+BEGIN_SRC bash
+# NVIDIA
+nvidia-smi
+watch -n1 nvidia-smi
+
+# AMD
+rocm-smi
+watch -n1 rocm-smi
+#+END_SRC
+
+Alias útil pra adicionar ao ~/.bashrc~: ~alias gpu='nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader'~
+
+**Debugging**
+
+Código de IA falha diferente. Um treino mal configurado roda 8 horas e produz um modelo que prevê a média. Sem erro nenhum. As ferramentas:
+
+- ~print~ com ~tensor.shape~, ~tensor.device~, ~tensor.isnan().any()~
+- ~breakpoint()~ condicional no loop de treino
+- ~torch.cuda.memory_allocated()~ pra checar VRAM
+
+O debug de IA opera em três níveis: Python padrão, operações com tensores e dinâmica de treino. A maioria dos bugs vive nos dois primeiros.
+
+-----
+
+* O que levar disso
+
+Três verificações que confirmam que o ambiente tá pronto:
+
+#+BEGIN_SRC bash
+python -c "import torch; print(torch.cuda.is_available())"  # True se GPU ok
+go version                                                    # Go instalado
+nvidia-smi  # ou rocm-smi                                    # Driver GPU ok
+#+END_SRC
+
+O que você tem agora: Python com ~uv~, Go, GPU com PyTorch instalado. É o suficiente pra rodar qualquer coisa da série sem travar em configuração.
+
+Com o ambiente pronto, o próximo passo é entender /o que/ está acontecendo dentro do modelo quando ele treina. Não adianta ter PyTorch rodando se você não sabe o que é um gradiente, por que o loss virou NaN ou como o Adam decide ajustar os pesos.
+
+A matemática da IA não é decoreba de fórmula, é o vocabulário que te liga ao que o código faz por baixo. O próximo artigo cobre exatamente isso.
+
+#+BEGIN_QUOTE
+/Scripts e Dockerfiles deste artigo:/ [[https://github.com/lobovit/ailearning/tree/main/01-setup][github.com/lobovit/ailearning/01-setup]]
+#+END_QUOTE

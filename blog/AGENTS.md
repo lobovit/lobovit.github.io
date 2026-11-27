@@ -1,49 +1,49 @@
 # AGENTS.md
 
-Hugo static site for `https://lobovit.github.io/` — personal blog by Vitor Lobo.
+Hugo static blog for `https://lobovit.github.io/`. Source lives in this `blog/` directory; the git repo root is the **parent** directory and is almost entirely generated output.
 
 ## Commands
 
-```bash
-# Dev server (run from blog/), includes drafts
-hugo server -D
+Run from `blog/` (the repo root has no Hugo config):
 
-# Build (writes to repo root via publishDir: '..')
-hugo
+```bash
+hugo server -D   # dev server; includes drafts; serves from memory (no disk writes)
+hugo             # production build; writes to repo root via publishDir: '..'
 ```
 
-- `hugo` **publishes to the repo root** (`../` relative to `blog/`). Root-level `.html`, `.xml`, `css/`, `js/`, `fonts/`, `vendor/`, `post/`, `page/`, `tags/`, `categories/`, `en/`, `pt/`, `index.html`, `sitemap.xml`, `sw.js` are all **generated output** — never edit them directly.
-- `hugo server -D` serves from memory; does **not** write to disk. The `-D` flag includes draft posts (most content is draft).
-- Hugo **extended** v0.161+ required (Mermaid/SCSS support).
-- **Never use `--cleanDestinationDir`** — `publishDir: '..'` makes it delete the blog source directory.
+- `hugo` is **not on PATH** in this Windows environment — install/pin Hugo Extended v0.161+ before building.
+- **Never** pass `--cleanDestinationDir`: with `publishDir: '..'` it would delete this source directory.
+- There is no test/lint/Node toolchain; a successful `hugo` build is the verification step.
+- `blog/public/` is a stale, gitignored old build — not the publish target.
 
-## Content editing
+## Generated output (do not edit)
 
-- Posts: `blog/content/post/*.org` — Org-mode body with TOML frontmatter (`+++` delimiters)
-- Pages: `blog/content/page/*.org` or `*.md`; English translations: `blog/content/en/page/*.md`
-- Draft posts set `draft = true` in frontmatter; excluded from production builds unless `-D`
-- Default language is `pt-br`; posts are written in Portuguese
-- Goldmark `unsafe: true` — raw HTML in content is allowed
-- Permalink pattern: `/:contentbasename/` (e.g., `/comp01/` not `/post/comp01/`)
-- Diagrams: use `#+BEGIN_SRC mermaid` blocks in Org files
+- `hugo` writes to the repo root: `index.html`, `index.xml`, `sitemap.xml`, `css/`, `vendor/`, `post/`, `page/`, `tags/`, `en/`, and one directory per post basename (`comp01/`, `01-ai-setup/`, …).
+- Those root files/dirs are build artifacts even when they look like source. Edit `content/`, `layouts/`, or `themes/lobovit/` instead.
+- Root output can be stale (removed posts leave empty dirs). Rebuild before committing generated files.
 
-## Theme & templates
+## Content
 
-- Custom theme: `blog/themes/lobovit/` (Emacs-inspired purple palette)
-- CSS: `blog/themes/lobovit/static/css/main.css` (hand-written, no build pipeline)
-- **Layout override precedence**: `blog/layouts/` > `blog/themes/lobovit/layouts/`
-  - `blog/layouts/_default/_markup/render-codeblock.html` overrides theme for Mermaid rendering (`<div>` wrapper, store flag)
-- Syntax highlighting: **Prism.js** (client-side), loaded in `baseof.html`. Hugo's built-in Chroma is bypassed.
-- Mermaid diagrams are rendered client-side via `vendor/mermaid/mermaid.min.js`
-- i18n strings: `blog/i18n/en.toml`, `blog/i18n/pt.toml`
-- Shortcodes: `blog/themes/lobovit/layouts/shortcodes/video.html` → `{{< video src="..." >}}`
+- Posts: `content/post/*.org` — Org-mode body with TOML frontmatter delimited by `+++`.
+- Pages: `content/page/*.md`; `content/en/page/*.md` builds to `/en/page/...` but is **not** wired as i18n (no `languages` key in `config.yml`).
+- Most posts are drafts (`draft = true`, ~24 of 30), so a plain `hugo` publishes only the non-draft set.
+- Permalinks: `post: /:contentbasename/` → `/comp01/`, not `/post/comp01/`.
+- Post images live in `content/post/images/` and are referenced as `/post/images/...`.
+- `content/post/.venv/` is an unrelated Python venv (Hugo ignores dot-dirs); don't search or edit it.
 
-## Config
+## Theme / templates
 
-- `blog/config.yml` — Hugo config (baseURL, menu, taxonomies, etc.)
-- `blog/_config.yml` — Jekyll stub for GitHub Pages compatibility (ignore; site is Hugo, not Jekyll)
-- `blog/ai-engineering-from-scratch/` — separate project/course, **not** Hugo content; ignore for site work
+- Custom theme in `themes/lobovit/`; CSS is hand-written at `themes/lobovit/static/css/main.css` (no build pipeline).
+- Override precedence: `layouts/` > `themes/lobovit/layouts/`. Current override: `layouts/_default/_markup/render-codeblock.html` (Mermaid `<div>` + `.Page.Store` flag).
+- Syntax highlighting is **Prism.js**, loaded manually in `themes/lobovit/layouts/_default/baseof.html`; Hugo Chroma is bypassed. Adding a language needs a new `vendor/prism/prism-<lang>.min.js` plus a `<script>` tag there.
+- CSS is cache-busted as `css/main.css?v=4` in `baseof.html`; bump `v` after editing CSS.
+- Mermaid renders client-side from `vendor/mermaid/mermaid.min.js`; write `#+BEGIN_SRC mermaid` blocks in Org.
+- Shortcode: `{{< video src="..." >}}`.
 
-## Deploy
+## Config / deploy
 
-No CI/CD pipeline. Deploy is manual: build locally with `hugo` from `blog/`, then commit + push.
+- `config.yml` — real Hugo config (`baseURL`, `publishDir: '..'`, goldmark `unsafe`, tag taxonomy, permalinks).
+- `_config.yml` — Jekyll stub for GitHub Pages; ignore it.
+- `static/` is copied to the site root (e.g., `cv.pdf`).
+- No CI/CD: deploy is manual — run `hugo` from `blog/`, then commit + push.
+- On this machine git may fail with "dubious ownership"; prefix commands with `git -c safe.directory='*'`.

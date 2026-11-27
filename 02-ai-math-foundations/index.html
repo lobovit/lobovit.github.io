@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg">
+  <title>02 - AI Engineering from scratch: a matemática que a IA realmente usa — lobovit</title>
+  <meta name="description" content="engenharia de software, compiladores, sistemas e programacao">
+  <link rel="stylesheet" href="/css/main.css?v=4">
+  <link rel="stylesheet" href="/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="/vendor/prism/prism-mocha.min.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="site-title" href="/">/home/lobovit_</a>
+    <div class="nav-right">
+      <ul class="nav-links">
+        
+        <li><a href="/page/about/">about</a></li>
+        
+        <li><a href="/page/contact/">contact</a></li>
+        
+      </ul>
+      
+      <a href="https://github.com/lobovit" class="nav-github" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" width="18" height="18"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      
+    </div>
+  </nav>
+
+  <div class="reading-progress" id="reading-progress"></div>
+  <div class="frame">
+    
+<article class="single">
+  <header>
+    <h1>02 - AI Engineering from scratch: a matemática que a IA realmente usa</h1>
+    <p class="meta">
+      <time>2026-05-25</time>
+       · <span class="tag tag-default">AI</span><span class="tag tag-default">math</span><span class="tag tag-default">linear-algebra</span><span class="tag tag-default">calculus</span><span class="tag tag-default">probability</span><span class="tag tag-default">optimization</span><span class="tag tag-default">python</span>
+    </p>
+  </header>
+  <div class="content">
+    
+<p>
+Matemática assusta. E matemática pra IA assusta mais ainda, porque você ouve termos como &#34;decomposição em valores singulares&#34;, &#34;retropropagação via regra da cadeia&#34; e &#34;amostragem de Metropolis-Hastings&#34; antes mesmo de ter certeza do que é um autovalor. A sensação é de que você precisa de um doutorado antes de importar o PyTorch.</p>
+<p>
+Não precisa. E eu vou te provar isso mostrando que a matemática da IA, no fundo, responde a três perguntas bem simples:</p>
+<ol>
+<li><strong>Como representar coisas como números?</strong> Uma imagem, uma palavra, uma frase, um usuário: o computador só entende número, então tudo precisa virar vetor, matriz e tensor. Essa é a álgebra linear.</li>
+<li><strong>Como melhorar o modelo automaticamente?</strong> O modelo erra, e você precisa saber em qual direção mexer cada número pra errar menos. Essa é a parte de cálculo e otimização.</li>
+<li><strong>Como lidar com o fato de que a resposta nunca é 100% certa?</strong> O modelo nunca tem certeza absoluta de que aquilo é um gato. Ele trabalha com probabilidades. Essa é a parte de probabilidade e estatística.</li>
+</ol>
+<p>Quem entende essas três perguntas já entende 90% do que acontece dentro de qualquer modelo. O resto são ferramentas que aparecem aqui e ali, e é disso que trata um quarto bloco, de tópicos aplicados: teoria da informação (medir surpresa), redução de dimensionalidade (espremer dados), estabilidade numérica (não deixar o computador estourar) e Fourier (enxergar padrões de frequência).</p>
+<p>
+Este artigo percorre os quatro blocos nessa ordem. Cada seção explica o conceito, mostra a fórmula (sem abuso de notação), conecta com a IA e, onde couber, traz código Python ou Go. O objetivo não é te transformar em matemático. É te dar vocabulário e intuição pra ler um paper, debugar um gradiente que explodiu e saber o que está acontecendo quando o <code>torch.linalg.svd</code> roda.</p>
+<blockquote>
+<p><em>Como ler este artigo:</em> Se você é iniciante, não se preocupe em entender 100% de cada fórmula na primeira passada. Leia o texto em volta de cada fórmula, que explica <strong>o que</strong> ela faz e <strong>por quê</strong>, e só volte à fórmula se precisar. Cada termo novo ganha uma explicação em linguagem simples na primeira vez que aparece, e as caixas &#34;Em miúdos&#34; resumem a intuição de cada bloco. A matemática aqui é uma ferramenta, não um teste. Ninguém vai te cobrar decorar nada.</p>
+</blockquote>
+<hr>
+<div id="outline-container-headline-1" class="outline-2">
+<h2 id="headline-1">
+Álgebra linear: a língua franca da IA
+</h2>
+<div id="outline-text-headline-1" class="outline-text-2">
+<p>
+Tudo no PyTorch é tensor. Toda camada de rede neural é multiplicação de matriz. Todo score de atenção é produto escalar. Se você entende álgebra linear, você entende o esqueleto de qualquer modelo.</p>
+<p>
+Um <strong>vetor</strong> é uma lista de números. Pode ser um ponto no espaço (<code>[x, y, z]</code>), uma direção, ou um embedding de palavra. (<strong>Embedding</strong> é só um nome chique pra &#34;a representação numérica de uma coisa&#34;: cada palavra vira um vetor de números que captura o significado dela.)</p>
+<p>
+Uma <strong>matriz</strong> é uma tabela de números: linhas e colunas. Pode ser uma transformação (rotacionar vetores), um lote de embeddings, ou os pesos de uma camada densa. (<strong>Camada densa</strong> = camada onde cada neurônio se conecta a todos os neurônios da camada anterior. É o tipo mais comum de camada.)</p>
+<p>
+O <strong>produto escalar</strong> mede similaridade: <code>a·b = Σ a_i b_i</code>. Em outras palavras: multiplique número com número na mesma posição e some tudo. Se o resultado é alto, os vetores apontam na mesma direção. Se é zero, são ortogonais (perpendiculares, ou seja, não têm nada em comum). Toda atenção de transformer usa produto escalar: a query e a key são vetores, e o score de atenção é o produto escalar entre eles.</p>
+<p>
+O <strong>produto matriz-vetor</strong> <code>W @ x</code> aplica uma transformação linear. Toda camada fully-connected de rede neural é exatamente isso: <code>output = ReLU(W @ x + b)</code>. O <code>W</code> são os pesos que o treino ajusta (os &#34;botões&#34; que o modelo gira pra aprender), o <code>b</code> é o bias (um deslocamento fixo), e o <code>ReLU</code> é só uma função que zera os números negativos.</p>
+<p>
+O código abaixo existe pra você ver essas duas ideias rodando de verdade, com números que dá pra acompanhar. No primeiro trecho, escolhemos dois vetores pequenos à mão (dois vetores de três números) justamente porque o produto escalar, nesse tamanho, dá pra conferir de cabeça: as duas primeiras posições não batem, a terceira bate, então o resultado é 1.</p>
+<p>
+No segundo, não faz sentido inventar 128 × 784 números na mão, então deixamos o NumPy gerar valores aleatórios: o que importa ali é o <em>shape</em>, ou seja, as dimensões do resultado. Uma camada densa recebe 784 números (uma imagem 28×28 achatada) e devolve 128 (um número por neurônio). Ler esse código é confirmar que a matemática não é teoria: é exatamente o que a biblioteca faz por baixo.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Produto escalar: quão similares são dois vetores?</span>
+</span></span><span class="line"><span class="cl"><span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">b</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">similaridade</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>  <span class="c1"># 1 (só a terceira posição coincide)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Produto matriz-vetor: toda camada densa de rede neural</span>
+</span></span><span class="line"><span class="cl"><span class="n">W</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">128</span><span class="p">,</span> <span class="mi">784</span><span class="p">)</span>  <span class="c1"># pesos: 128 neurônios, cada um com 784 entradas</span>
+</span></span><span class="line"><span class="cl"><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">784</span><span class="p">)</span>        <span class="c1"># input (imagem achatada)</span>
+</span></span><span class="line"><span class="cl"><span class="n">output</span> <span class="o">=</span> <span class="n">W</span> <span class="o">@</span> <span class="n">x</span>                   <span class="c1"># shape (128,): 128 saídas, uma por neurônio</span></span></span></code></pre></div>
+</div>
+<div id="outline-container-headline-2" class="outline-3">
+<h3 id="headline-2">
+Transformações: rotacionar, escalar, cisalhar
+</h3>
+<div id="outline-text-headline-2" class="outline-text-3">
+<p>
+Multiplicar por uma matriz transforma o espaço. Uma <strong>matriz de rotação</strong> gira vetores sem mudar o comprimento. Uma <strong>matriz diagonal</strong> (zeros fora da diagonal principal) escala cada eixo independentemente: estica na horizontal e encolhe na vertical, por exemplo. Uma <strong>matriz de cisalhamento</strong> inclina o espaço, como empurrar o topo de um baralho de cartas pro lado.</p>
+<p>
+Essa intuição visual importa porque <strong>autovalores</strong> e <strong>autovetores</strong> descrevem as direções que uma transformação &#34;preserva&#34;. Se <code>A @ v = λ v</code>, então aplicar A ao vetor v só multiplica ele por λ, sem mudar a direção. Em miúdos: existem direções que, quando você aplica a matriz, o vetor só estica ou encolhe, não gira. Essas direções especiais são os autovetores, e o fator de esticamento é o autovalor.</p>
+<p>
+Autovalores são a chave do PCA (os componentes principais são os autovetores da matriz de covariância). E são também o diagnóstico de vanishing/exploding gradients em RNNs: se o maior autovalor da matriz de recorrência for maior que 1, gradientes explodem; se for menor, desaparecem.</p>
+<p>
+O código abaixo confirma as duas ideias na prática. Na primeira parte, escolhemos um ângulo exato de 45 graus porque aí dá pra prever o resultado antes de rodar: girar o vetor <code>[1, 0]</code> (que aponta pra direita) em 45 graus deve deixá-lo na diagonal, em <code>[0.707, 0.707]</code>, e se o número bater com a expectativa, é sinal de que entendemos a rotação.</p>
+<p>
+Na segunda, usamos uma matriz 2×2 pequena de propósito: autovalores de matriz maior seriam difíceis de conferir. Com <code>A = [[2,1],[1,2]]</code>, sabemos que aplicar A na direção <code>[1,1]</code> estica por 3 e na direção <code>[1,-1]</code> estica por 1, então esperamos ver <code>[3, 1]</code>. Ver esses valores saírem do <code>numpy</code> é a prova de que autovalor não é abstração: é um número concreto que a biblioteca calcula em uma linha:</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">theta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span>  <span class="c1"># 45 graus</span>
+</span></span><span class="line"><span class="cl"><span class="n">R</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">theta</span><span class="p">),</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">theta</span><span class="p">)],</span>
+</span></span><span class="line"><span class="cl">              <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">theta</span><span class="p">),</span>  <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">theta</span><span class="p">)]])</span>
+</span></span><span class="line"><span class="cl"><span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">R</span> <span class="o">@</span> <span class="n">v</span><span class="p">)</span>  <span class="c1"># [0.707, 0.707], girado 45 graus</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Autovalores e autovetores</span>
+</span></span><span class="line"><span class="cl"><span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]])</span>
+</span></span><span class="line"><span class="cl"><span class="n">eigenvalues</span><span class="p">,</span> <span class="n">eigenvectors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">A</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">eigenvalues</span><span class="p">)</span>  <span class="c1"># [3, 1], as direções preservadas</span></span></span></code></pre></div>
+</div>
+<blockquote>
+<p><code>Autovalor</code> é o fator pelo qual uma transformação estica ou encolhe um vetor numa direção específica. <code>Autovetor</code> é a direção que não muda (só estica ou encolhe). Pense numa foto sendo ampliada: as bordas crescem, mas as linhas do chão continuam paralelas. <code>Determinante</code> é o fator de escala do volume: se <code>det(A) = 0</code>, a matriz achata o espaço numa dimensão menor e não tem inversa. <code>Posto (rank)</code> é quantas dimensões a matriz realmente ocupa depois da transformação.</p>
+</blockquote>
+</div>
+</div>
+<div id="outline-container-headline-3" class="outline-3">
+<h3 id="headline-3">
+SVD: a decomposição que explica tudo
+</h3>
+<div id="outline-text-headline-3" class="outline-text-3">
+<p>
+<strong>Decompor</strong> uma matriz é quebrá-la em pedaços menores e mais fáceis de entender, como fatorar o número 12 em 3 × 4. A <strong>decomposição em valores singulares</strong> (SVD) fatura qualquer matriz em três pedaços: <code>A = U Σ V^T</code>. O <code>U</code> são os vetores singulares esquerdos (as &#34;direções&#34; importantes das linhas), o <code>V^T</code> os direitos (as direções das colunas), e o <code>Σ</code> (Sigma, maiúsculo) é uma matriz diagonal com os <strong>valores singulares</strong> em ordem decrescente de importância: os primeiros carregam quase toda a informação, os últimos quase nada.</p>
+<p>
+O SVD é onipresente na IA: compressão de imagens (joga fora os valores singulares pequenos), sistemas de recomendação (fatoração de matriz usuário-item, o que a Netflix usava), LSA em NLP (fatoração da matriz termo-documento), e o PCA do scikit-learn é implementado com SVD por baixo.</p>
+<p>
+O código abaixo mostra a ideia central do SVD: reconstruir a matriz usando só os componentes mais importantes e medir o quanto se perde no caminho. Usamos uma matriz aleatória 5×3 porque qualquer uma serve, e o ponto não é o valor dos números, e sim o <em>erro de reconstrução</em>. Com <code>k=2</code> componentes (em vez dos 3 originais), a matriz aproximada fica quase idêntica à original, e o erro baixo é o que prova que os valores singulares de fato concentram a informação no começo. É exatamente assim que a compressão funciona: você descarta os pedaços que quase não contribuem e mantém uma aproximação fiel com menos dados.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">U</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">Vt</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">full_matrices</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Reconstrução com k=2 componentes: guardar só o que importa</span>
+</span></span><span class="line"><span class="cl"><span class="n">k</span> <span class="o">=</span> <span class="mi">2</span>
+</span></span><span class="line"><span class="cl"><span class="n">A_approx</span> <span class="o">=</span> <span class="n">U</span><span class="p">[:,</span> <span class="p">:</span><span class="n">k</span><span class="p">]</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">S</span><span class="p">[:</span><span class="n">k</span><span class="p">])</span> <span class="o">@</span> <span class="n">Vt</span><span class="p">[:</span><span class="n">k</span><span class="p">,</span> <span class="p">:]</span>
+</span></span><span class="line"><span class="cl"><span class="n">erro</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">A</span> <span class="o">-</span> <span class="n">A_approx</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;Erro de reconstrução com k=</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">erro</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-4" class="outline-3">
+<h3 id="headline-4">
+Tensores e einsum
+</h3>
+<div id="outline-text-headline-4" class="outline-text-3">
+<p>
+<strong>Tensor</strong> é a generalização de matriz pra N dimensões. Escalar é tensor 0D, vetor é 1D, matriz é 2D, e assim vai. Uma imagem RGB em batch é um tensor 4D: <code>[batch, canais, altura, largura]</code>: um monte de imagens empilhadas, cada uma com 3 canais de cor, cada canal com altura e largura. Toda operação no PyTorch preserva ou contrai dimensões.</p>
+<p>
+O <code>einsum</code> é uma notação compacta que substitui dezenas de linhas de reshape/transpose/matmul. Ele usa a <strong>convenção de Einstein</strong>: índices repetidos são somados. Em <code>ik,kj-&gt;ij</code>, o <code>k</code> aparece dos dois lados, então é somado automaticamente, que é exatamente a regra do produto de matrizes, escrita de um jeito que funciona pra qualquer número de dimensões.</p>
+<p>
+O código abaixo serve pra você ver o <code>einsum</code> em duas escalas. Primeiro um produto de matrizes 3×4 por 4×5, pequeno o bastante pra você conferir que o resultado tem shape (3,5) e entender a regra do índice somado. Depois o mesmo padrão aplicado à atenção multi-cabeça: em vez de loops aninhados sobre batch, heads e tokens, uma única linha <code>einsum</code> faz o produto escalar entre query e key em todos os tokens de uma vez. A sacada é que o código não muda quando as dimensões crescem: a notação já cuida de tudo.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Matmul: ik,kj -&gt; ij (o &#39;k&#39; se repete, então é somado)</span>
+</span></span><span class="line"><span class="cl"><span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">B</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">C</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">&#39;ik,kj-&gt;ij&#39;</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">)</span>  <span class="c1"># mesmo que A @ B</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Atenção multi-cabeça: bhtd,bhsd -&gt; bhts</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># b=batch, h=heads, t=tokens, d=dimensão, s=scores</span>
+</span></span><span class="line"><span class="cl"><span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">64</span><span class="p">)</span>  <span class="c1"># batch, heads, tokens, dim</span>
+</span></span><span class="line"><span class="cl"><span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">64</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">scores</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">&#39;bhtd,bhsd-&gt;bhts&#39;</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">K</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-5" class="outline-3">
+<h3 id="headline-5">
+Sistemas lineares e regressão
+</h3>
+<div id="outline-text-headline-5" class="outline-text-3">
+<p>
+Um <strong>sistema linear</strong> é um conjunto de equações como <code>2x + 3y = 7</code>. No fundo, regressão linear é resolver <code>X @ w = y</code> pra encontrar os pesos <code>w</code>: dados os inputs X e as respostas y, que pesos transformam um no outro? As <strong>equações normais</strong> dão a solução fechada: <code>w = (X^T X)^(-1) X^T y</code>. (O <code>(-1)</code> é &#34;matriz inversa&#34;, que desfaz o efeito de uma matriz.)</p>
+<p>
+<strong>Regularização</strong> é o truque de penalizar pesos grandes pra evitar que o modelo decore os dados. Adicionar regularização L2 (Ridge) vira <code>w = (X^T X + λI)^(-1) X^T y</code>, onde o <code>λ</code> (lambda) controla o quanto você pune pesos grandes.</p>
+<p>
+Na prática, ninguém inverte matriz grande (é caro e instável). Usa-se decomposições: LU (matrizes quadradas), Cholesky (simétricas positivas definidas, como kernels de Gaussian Processes), QR (mínimos quadrados estáveis, inicialização ortogonal de pesos). O <strong>número de condição</strong> <code>κ(A) = σ_max / σ_min</code> mede quão sensível o sistema é a erros numéricos: se for alto, pequenas variações nos dados produzem grandes variações na solução (multicolinearidade, quando duas features carregam basicamente a mesma informação).</p>
+<p>
+O código abaixo constrói um problema de regressão do zero pra você ver as equações normais em ação. A matriz <code>X</code> tem 100 exemplos e 5 features, e o <code>y</code> é gerado a partir de um vetor de pesos verdadeiro <code>[1, -2, 3, -4, 5]</code>, com um ruído pequeno pra simular dados reais.</p>
+<p>
+Saber os pesos verdadeiros de antemão é o truque: assim dá pra conferir se a solução recupera números próximos de <code>[1, -2, 3, -4, 5]</code>. Depois o mesmo problema é resolvido com Ridge, e comparar as duas saídas mostra na prática o que a regularização faz com os pesos.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">y</span> <span class="o">=</span> <span class="n">X</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="o">-</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">100</span><span class="p">)</span> <span class="o">*</span> <span class="mf">0.1</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Equações normais</span>
+</span></span><span class="line"><span class="cl"><span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">X</span><span class="p">)</span> <span class="o">@</span> <span class="n">X</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">y</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Ridge (regularização L2): penaliza pesos grandes</span>
+</span></span><span class="line"><span class="cl"><span class="n">lam</span> <span class="o">=</span> <span class="mf">1.0</span>
+</span></span><span class="line"><span class="cl"><span class="n">w_ridge</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">X</span> <span class="o">+</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">5</span><span class="p">))</span> <span class="o">@</span> <span class="n">X</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">y</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">w_ridge</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-6" class="outline-3">
+<h3 id="headline-6">
+Grafos e GNNs
+</h3>
+<div id="outline-text-headline-6" class="outline-text-3">
+<p>
+Um <strong>grafo</strong> é um monte de nós conectados por arestas: pense em pessoas numa rede social: as pessoas são os nós, as amizades são as arestas. A <strong>matriz de adjacência</strong> <code>A</code> codifica isso como uma tabela: <code>A[i][j] = 1</code> se o nó i conecta ao j.</p>
+<p>
+O <strong>Laplaciano</strong> <code>L = D - A</code> (onde D é a matriz de graus, que conta quantas conexões cada nó tem) concentra toda a estrutura do grafo. O segundo menor autovalor do Laplaciano (o <em>Fiedler vector</em>) indica como partir o grafo em duas comunidades, que é o <strong>spectral clustering</strong>: encontrar grupos de nós que se conectam muito entre si.</p>
+<p>
+<strong>Graph Neural Networks</strong> (GNNs) operam por <strong>passagem de mensagem</strong>: cada nó agrega informação dos vizinhos, aplica uma transformação linear e passa adiante. É como um telefone sem fio: em cada rodada, cada nó resume o que ele e seus vizinhos sabem. A fórmula da GCN é <code>H^(l+1) = σ(D_hat^(-½) A_hat D_hat^(-½) H^(l) W^(l))</code>. No fundo, é multiplicação de matriz esparsa (muitos zeros, porque cada nó só vê os vizinhos) com pesos aprendidos.</p>
+<p>
+O código abaixo pega um grafo minúsculo de 4 nós em linha e mostra o spectral clustering inteiro em poucas linhas. O grafo é pequeno de propósito: dá pra desenhar na cabeça e prever que os nós <code>0,1</code> formam um grupo e <code>2,3</code> outro.</p>
+<p>
+A matriz de adjacência vira o Laplaciano, e o segundo autovetor (Fiedler) separa os nós pelo sinal: negativo de um lado, positivo do outro. Ver <code>[False, False, True, True]</code> é ver a matemática achar sozinha a mesma divisão que o olho já enxergava.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Grafo: 4 nós, arestas 0-1, 1-2, 2-3</span>
+</span></span><span class="line"><span class="cl"><span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">              <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">              <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
+</span></span><span class="line"><span class="cl">              <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>
+</span></span><span class="line"><span class="cl"><span class="n">D</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">A</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span>  <span class="c1"># cada nó tem quantas conexões</span>
+</span></span><span class="line"><span class="cl"><span class="n">L</span> <span class="o">=</span> <span class="n">D</span> <span class="o">-</span> <span class="n">A</span>  <span class="c1"># Laplaciano</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Spectral clustering: segundo menor autovalor</span>
+</span></span><span class="line"><span class="cl"><span class="n">eigenvalues</span><span class="p">,</span> <span class="n">eigenvectors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">L</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">fiedler</span> <span class="o">=</span> <span class="n">eigenvectors</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="n">particao</span> <span class="o">=</span> <span class="n">fiedler</span> <span class="o">&gt;</span> <span class="mi">0</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">particao</span><span class="p">)</span>  <span class="c1"># [False, False, True, True], dois grupos</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-7" class="outline-2">
+<h2 id="headline-7">
+Cálculo e otimização: como o modelo aprende
+</h2>
+<div id="outline-text-headline-7" class="outline-text-2">
+<p>
+Se álgebra linear é o esqueleto, cálculo é o sistema nervoso. É ele que diz &#34;ajuste o peso 0.003 pra esquerda e 0.001 pra baixo&#34;. Toda rede neural aprende descendo o gradiente da função de perda.</p>
+<p>
+A <strong>derivada</strong> mede a taxa de variação instantânea: o quanto a saída muda quando você dá uma mexidinha na entrada. Se <code>f(x) = x²</code>, então <code>f&#39;(x) = 2x</code>. Em <code>x = 3</code>, a derivada é 6: um passo infinitesimal pra direita aumenta a função 6 vezes mais rápido. Tradução física: se a função fosse a posição de um carro, a derivada seria a velocidade.</p>
+<p>
+O <strong>gradiente</strong> é a derivada pra funções de múltiplas variáveis: um vetor que aponta na direção de maior crescimento. Em <code>f(x, y) = x² + y²</code>, o gradiente em cada ponto é a seta que aponta direto pro topo do morro. O <strong>gradiente descendente</strong> anda na direção oposta (a de maior <em>decrescimento</em>): passo a passo, ele desce o morro até o fundo.</p>
+<p>
+O código abaixo implementa o gradiente descendente em quatro linhas pra você ver que não há mistério. Escolhemos <code>f(x, y) = x² + y²</code> porque é a função mais simples com mínimo conhecido: a resposta é <code>[0, 0]</code>, e o gradiente é <code>2x</code>.</p>
+<p>
+Começamos em <code>[5, 5]</code> e damos 100 passos na direção contrária ao gradiente; se o resultado chegar perto de zero, você entendeu o mecanismo inteiro de treino de redes neurais, que é exatamente isso em escala gigante.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">gradiente_descendente</span><span class="p">(</span><span class="n">f_grad</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">lr</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">100</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">x</span> <span class="o">=</span> <span class="n">x0</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">steps</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="n">x</span> <span class="o">-=</span> <span class="n">lr</span> <span class="o">*</span> <span class="n">f_grad</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>  <span class="c1"># anda na direção contrária ao gradiente</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">x</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Minimizar f(x,y) = x² + y²</span>
+</span></span><span class="line"><span class="cl"><span class="n">f_grad</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">x</span>  <span class="c1"># o gradiente é 2x</span>
+</span></span><span class="line"><span class="cl"><span class="n">minimo</span> <span class="o">=</span> <span class="n">gradiente_descendente</span><span class="p">(</span><span class="n">f_grad</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">]))</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">minimo</span><span class="p">)</span>  <span class="c1"># [~0, ~0]</span></span></span></code></pre></div>
+</div>
+<div id="outline-container-headline-8" class="outline-3">
+<h3 id="headline-8">
+A regra da cadeia e a retropropagação
+</h3>
+<div id="outline-text-headline-8" class="outline-text-3">
+<p>
+Quando você tem funções compostas <code>f(g(h(x)))</code> (uma função dentro de outra, dentro de outra), a derivada é o produto das derivadas de cada camada: <code>f&#39;(g(h(x))) * g&#39;(h(x)) * h&#39;(x)</code>. Isso é a <strong>regra da cadeia</strong>. Intuição: se cada engrenagem amplifica por um fator, o efeito total é o produto dos fatores.</p>
+<p>
+Redes neurais são composições gigantes de funções. A <strong>retropropagação</strong> (backprop) aplica a regra da cadeia da saída pra entrada, calculando o gradiente de cada peso em relação à loss. O PyTorch faz isso automaticamente com o <strong>grafo computacional</strong>: cada operação (<code>+</code>, <code>*</code>, <code>matmul</code>) registra como desfazê-la, e o <code>.backward()</code> percorre o grafo de trás pra frente, multiplicando as derivadas pelo caminho.</p>
+<p>
+A ideia central: <em>forward mode</em> calcula derivadas da entrada pra saída (bom pra funções com poucas entradas e muitas saídas). <em>Reverse mode</em> calcula da saída pra entrada (bom pra muitas entradas e uma saída, exatamente o caso de uma rede neural com milhões de parâmetros e uma loss escalar). PyTorch, JAX e TensorFlow usam reverse mode.</p>
+<p>
+O código abaixo mostra a regra da cadeia do jeito que o PyTorch faz por baixo. Usamos <code>f(x) = x³ + 2x² + x</code>, cuja derivada dá pra calcular à mão: <code>3x² + 4x + 1</code>, que em <code>x=2</code> vale 21.</p>
+<p>
+Marcar <code>requires_grad=True</code> e chamar <code>.backward()</code> é pedir pro PyTorch montar o grafo computacional e aplicar a regra da cadeia de trás pra frente. Ver <code>21</code> sair de <code>x.grad</code> é a prova de que a retropropagação não é mágica: é a mesma derivada que você faria no papel, automatizada.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">torch</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">x</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="mf">2.0</span><span class="p">],</span> <span class="n">requires_grad</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">y</span> <span class="o">=</span> <span class="n">x</span><span class="o">**</span><span class="mi">3</span> <span class="o">+</span> <span class="mi">2</span><span class="o">*</span><span class="n">x</span><span class="o">**</span><span class="mi">2</span> <span class="o">+</span> <span class="n">x</span>  <span class="c1"># f(x) = x³ + 2x² + x</span>
+</span></span><span class="line"><span class="cl"><span class="n">y</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">grad</span><span class="p">)</span>  <span class="c1"># 3*4 + 4*2 + 1 = 21, a derivada em x=2</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-9" class="outline-3">
+<h3 id="headline-9">
+Otimizadores: SGD, Momentum, Adam
+</h3>
+<div id="outline-text-headline-9" class="outline-text-3">
+<p>
+O gradiente descendente puro (SGD) é <code>w = w - lr * grad</code>. Funciona, mas é lento e fica preso em <strong>saddle points</strong> (pontos planos onde o gradiente é zero, mas que não são mínimos). Momentum adiciona inércia: <code>v = β*v + grad; w = w - lr*v</code>. O acúmulo de velocidade ajuda a atravessar platôs, como uma bola de neve que rola morro abaixo e ganha impulso.</p>
+<p>
+Agora, antes de falar do Adam, preciso explicar duas palavras que dão nome a ele, porque é delas que o nome vem.</p>
+<p>
+A primeira é <strong>momento</strong>. Em estatística, &#34;momento&#34; é uma medida que resume uma distribuição de números. O primeiro momento é a média (onde os valores estão centrados), e o segundo momento é a variância (quão espalhados eles estão). Quando o otimizador guarda a média dos gradientes e a média dos gradientes ao quadrado, ele está, na prática, guardando esses dois momentos.</p>
+<p>
+A segunda é <strong>adaptativo</strong>. No SGD puro, todos os pesos usam o mesmo tamanho de passo (a mesma learning rate). Um método adaptativo dá a <strong>cada</strong> peso o seu próprio passo, ajustado conforme o histórico daquele peso em particular.</p>
+<p>
+Juntando as duas coisas, dá pra entender o nome: <em>Adaptive Moment Estimation</em> significa &#34;estimativa adaptativa de momentos&#34;. O algoritmo estima os dois momentos (média e variância) do gradiente e usa essa estimativa pra adaptar o passo de cada peso.</p>
+<p>
+Dito isso, o <strong>Adam</strong> é o padrão da indústria. Ele mantém duas <strong>médias móveis</strong> (valores que misturam o histórico com o presente): uma do gradiente (<code>m</code>, o primeiro momento, que funciona como o momentum) e uma do gradiente ao quadrado (<code>v</code>, o segundo momento, que mede a escala).</p>
+<p>
+Cada parâmetro ganha sua própria taxa de aprendizado efetiva: parâmetros com gradiente grande dão passos menores, os com gradiente pequeno dão passos maiores. Isso faz o Adam ser robusto a escalas diferentes dos gradientes (comum quando uma camada tem pesos 1000x maiores que outra).</p>
+<p>
+O código abaixo implementa o Adam inteiro em uma classe. O objetivo não é você usar esse código em produção, e sim ver que por trás do nome sofisticado há só duas médias móveis e uma atualização de pesos.</p>
+<p>
+Cada linha corresponde a um pedaço da explicação: <code>m</code> acumula o gradiente (primeiro momento), <code>v</code> acumula o quadrado (segundo momento), e a correção por <code>(1 - beta^t)</code> compensa o fato de as médias começarem em zero. Se você entende esse código, entende o otimizador que treina a maioria dos modelos que existem.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">Adam</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lr</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">beta1</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span> <span class="n">beta2</span><span class="o">=</span><span class="mf">0.999</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">lr</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">b1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">b2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">eps</span> <span class="o">=</span> <span class="n">lr</span><span class="p">,</span> <span class="n">beta1</span><span class="p">,</span> <span class="n">beta2</span><span class="p">,</span> <span class="n">eps</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">m</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">v</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">0</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">grad</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">+=</span> <span class="mi">1</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">m</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">b1</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">b1</span><span class="p">)</span> <span class="o">*</span> <span class="n">grad</span>   <span class="c1"># média do gradiente</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">b2</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">v</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">b2</span><span class="p">)</span> <span class="o">*</span> <span class="n">grad</span><span class="o">**</span><span class="mi">2</span>  <span class="c1"># média do quadrado</span>
+</span></span><span class="line"><span class="cl">        <span class="n">m_hat</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">b1</span><span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="n">v_hat</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">v</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">b2</span><span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="n">w</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">lr</span> <span class="o">*</span> <span class="n">m_hat</span> <span class="o">/</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">v_hat</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">eps</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-10" class="outline-3">
+<h3 id="headline-10">
+Otimização convexa e por que redes neurais funcionam mesmo sem ser
+</h3>
+<div id="outline-text-headline-10" class="outline-text-3">
+<p>
+Uma função <strong>convexa</strong> tem um único mínimo global (pense numa tigela: não importa onde você solte a bolinha, ela para no fundo). Regressão linear, regressão logística e SVMs são convexos. Isso significa que o gradiente descendente <em>sempre</em> converge pro melhor resultado possível, devagar ou rápido.</p>
+<p>
+Redes neurais não são convexas. A superfície de loss tem milhares de mínimos locais e saddle points. Então por que funcionam? Dois motivos: (1) em altas dimensões, a maioria dos pontos críticos são <strong>saddle points</strong> (onde o gradiente é zero mas não é mínimo), não mínimos locais; (2) redes superparametrizadas (mais parâmetros que dados) tendem a ter paisagens de loss mais &#34;suaves&#34;, com muitos mínimos de qualidade similar. Na prática, o Adam acha um deles e a validação confirma se é bom.</p>
+<p>
+<strong>Multiplicadores de Lagrange</strong> e <strong>condições KKT</strong> são a teoria por trás de restrições: L1/L2 podem ser vistas como &#34;minimize a loss, mas mantenha os pesos dentro de uma bola de raio R&#34;. É assim que SVMs derivam o kernel trick via formulação dual.</p>
+<blockquote>
+<p><em>Em miúdos:</em> <code>Gradiente</code> é a seta que aponta pro topo do morro; você anda no sentido contrário pra descer. <code>Learning rate</code> é o tamanho do passo: grande demais, você pula o vale; pequeno demais, não sai do lugar. <code>Momentum</code> é inércia: continue andando na direção que você já estava, mesmo que o chão esteja plano.</p>
+<p>
+<code>Convexidade</code> é garantia de que não tem vale falso: toda descida leva ao fundo de verdade. <code>Saddle point</code> é um ponto plano que não é mínimo nem máximo: o gradiente é zero, mas você não está no fundo e precisa de momentum pra escapar.</p>
+</blockquote>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-11" class="outline-2">
+<h2 id="headline-11">
+Probabilidade e estatística: como a IA lida com incerteza
+</h2>
+<div id="outline-text-headline-11" class="outline-text-2">
+<p>
+Modelos de IA fazem previsões, e previsões são probabilidades. &#34;Este pixel é um gato com 87% de confiança&#34;. &#34;A próxima palavra provável é &#39;cachorro&#39; com probabilidade 0.23&#34;. Toda essa confiança é modelada com probabilidade.</p>
+<div id="outline-container-headline-12" class="outline-3">
+<h3 id="headline-12">
+Distribuições, esperança e entropia
+</h3>
+<div id="outline-text-headline-12" class="outline-text-3">
+<p>
+Uma <strong>distribuição de probabilidade</strong> descreve quão provável cada resultado é: a lista que diz &#34;isso tem 30% de chance, aquilo tem 5%&#34;. A <strong>normal</strong> (Gaussiana, a famosa curva de sino) reina na natureza e nos pesos iniciais de redes neurais (inicialização de Kaiming/He). A <strong>categórica</strong> reina nas saídas de classificação: uma probabilidade pra cada classe possível.</p>
+<p>
+A <strong>entropia</strong> mede incerteza: <code>H(P) = -Σ p(x) log(p(x))</code>. Em palavras: se todos os resultados são igualmente prováveis, a entropia é alta (máxima surpresa). Se um resultado é quase certo, a entropia é baixa. Uma moeda justa (50/50) tem entropia máxima. Uma moeda viciada (100/0) tem entropia zero. A <strong>entropia cruzada</strong> <code>H(P, Q)</code> mede quão bem a distribuição Q aproxima a verdadeira P. E é exatamente isso que a loss de classificação minimiza: <code>CrossEntropy(y_true, y_pred)</code>.</p>
+<p>
+A <strong>divergência KL</strong> mede a diferença entre duas distribuições: <code>KL(P||Q) = H(P,Q) - H(P)</code>. É usada em VAEs (Variational Autoencoders: aproxime a distribuição latente da normal), RLHF (alinhar o modelo com preferências humanas) e compressão de modelos.</p>
+<p>
+O código abaixo implementa entropia e entropia cruzada do zero pra você ver que são fórmulas de duas linhas. Usamos moedas porque dão números que dá pra conferir: a justa tem entropia máxima de 1 bit, a viciada (90/10) cai pra 0.47.</p>
+<p>
+A entropia cruzada entre as duas é alta, sinal de que a distribuição viciada é uma péssima previsão da justa. É exatamente essa conta que a loss de classificação faz em escala, comparando a previsão do modelo com a resposta verdadeira.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">entropia</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">p</span> <span class="o">=</span> <span class="n">p</span><span class="p">[</span><span class="n">p</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">p</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">log2</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">entropia_cruzada</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="mf">1e-12</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">p</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">q</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># Moeda justa vs viciada</span>
+</span></span><span class="line"><span class="cl"><span class="n">p_justa</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">p_viciada</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">entropia</span><span class="p">(</span><span class="n">p_justa</span><span class="p">))</span>    <span class="c1"># 1.0 bit (máxima incerteza)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">entropia</span><span class="p">(</span><span class="n">p_viciada</span><span class="p">))</span>  <span class="c1"># 0.47 bits (quase certo)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">entropia_cruzada</span><span class="p">(</span><span class="n">p_justa</span><span class="p">,</span> <span class="n">p_viciada</span><span class="p">))</span>  <span class="c1"># alto = predição ruim</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-13" class="outline-3">
+<h3 id="headline-13">
+Bayes: o teorema que atualiza crenças
+</h3>
+<div id="outline-text-headline-13" class="outline-text-3">
+<p>
+O <strong>teorema de Bayes</strong> diz como atualizar o que você acredita quando aparece evidência nova: <code>P(A|B) = P(B|A) * P(A) / P(B)</code>. (O <code>P(A|B)</code> se lê &#34;probabilidade de A dado B&#34;.) O <code>P(A)</code> é o <strong>prior</strong> (o que você acreditava antes). O <code>P(B|A)</code> é a <strong>verossimilhança</strong> (quão bem a evidência se encaixa na sua crença). O <code>P(A|B)</code> é o <strong>posterior</strong> (sua crença atualizada).</p>
+<p>
+<strong>Naive Bayes</strong> é o classificador mais simples que existe. Apesar do pressuposto ingênuo de independência entre features (&#34;a palavra &#39;grátis&#39; não tem nada a ver com &#39;dinheiro&#39;&#34;), ele funciona surpreendentemente bem pra classificação de texto e spam.</p>
+<p>
+Na prática de deep learning, Bayes aparece discretamente: regularização L2 é equivalente a um prior Gaussiano nos pesos (MAP, Maximum A Posteriori). Dropout é uma aproximação Bayesiana (MC Dropout). O aprendizado online é literalmente atualização Bayesiana sequencial.</p>
+<p>
+O código abaixo implementa um classificador Naive Bayes completo em <code>fit</code> e <code>predict</code>. O <code>fit</code> calcula o prior (frequência de cada classe) e a verossimilhança (frequência de cada feature dentro de cada classe), com um +1 pra evitar probabilidade zero. O <code>predict</code> aplica o teorema de Bayes em espaço de log, somando em vez de multiplicar pra não estourar o float. É o classificador mais simples que existe, e vê-lo inteiro em poucas linhas mostra que Bayes não é só uma fórmula decorada: é uma conta direta.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">NaiveBayes</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">n_classes</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">prior</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">y</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">likelihood</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_classes</span><span class="p">,</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+</span></span><span class="line"><span class="cl">        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_classes</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">            <span class="n">X_c</span> <span class="o">=</span> <span class="n">X</span><span class="p">[</span><span class="n">y</span> <span class="o">==</span> <span class="n">c</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">            <span class="bp">self</span><span class="o">.</span><span class="n">likelihood</span><span class="p">[</span><span class="n">c</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">X_c</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">X_c</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">+</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">predict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="n">log_posterior</span> <span class="o">=</span> <span class="n">X</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">likelihood</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">prior</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">log_posterior</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-14" class="outline-3">
+<h3 id="headline-14">
+Estatística pra ML: como saber se seu modelo presta
+</h3>
+<div id="outline-text-headline-14" class="outline-text-3">
+<p>
+Acurácia sozinha engana. Se 99% dos seus dados são da classe A, um modelo que sempre chuta A tem 99% de acurácia e zero utilidade. Você precisa de mais.</p>
+<p>
+O <em>teste t pareado</em> compara dois modelos nos mesmos folds de validação cruzada: o modelo A é significativamente melhor que o B ou foi sorte? O <em>bootstrap</em> reconstrói o intervalo de confiança de qualquer métrica reamostrando os dados com reposição (sorteando de novo do seu conjunto, muitas vezes, pra ver o quanto a métrica varia). O <em>tamanho de efeito</em> (Cohen&#39;s d) mede a magnitude da diferença, não só se ela existe: um modelo pode ser &#34;significativamente&#34; melhor com p &lt; 0.001 mas a diferença prática ser irrelevante.</p>
+<p>
+O <strong>Teorema Central do Limite</strong> (CLT) é o que faz tudo isso funcionar: médias de amostras tendem a uma distribuição normal conforme o tamanho da amostra cresce, independentemente da distribuição original. É por isso que o SGD funciona: o gradiente de um mini-batch é uma média, e o CLT diz que essa média é aproximadamente normal em torno do gradiente verdadeiro.</p>
+</div>
+</div>
+<div id="outline-container-headline-15" class="outline-3">
+<h3 id="headline-15">
+Amostragem: como gerar dados sintéticos
+</h3>
+<div id="outline-text-headline-15" class="outline-text-3">
+<p>
+<strong>Amostragem</strong> é tirar números aleatórios de uma distribuição. Às vezes você precisa gerar amostras de uma distribuição complicada. A <strong>inversão da CDF</strong> resolve quando você conhece a cumulativa (CDF = a função que soma as probabilidades acumuladas). <strong>Amostragem por rejeição</strong> resolve quando você conhece a densidade e pode envolvê-la numa distribuição mais simples: sorteie um ponto, e aceite-o com base em quão provável ele é.</p>
+<p>
+<strong>MCMC</strong> (Markov Chain Monte Carlo) resolve quando a distribuição é complexa demais pra qualquer envelope simples. O <strong>Metropolis-Hastings</strong> propõe um passo aleatório e aceita ou rejeita baseado em quão melhor o novo ponto é. O <strong>Gibbs</strong> faz isso coordenada por coordenada. São a base da inferência Bayesiana moderna.</p>
+<p>
+E as técnicas de amostragem são o coração dos LLMs: <em>temperature</em> achata ou afia a distribuição de probabilidade (T &gt; 1 = mais criativo, T &lt; 1 = mais determinístico). <em>top-k</em> restringe às k palavras mais prováveis. <em>top-p</em> (nucleus sampling) acumula probabilidade até bater um limiar. O <em>reparameterization trick</em> (z = μ + σ·ε) faz sampling diferenciável, o que torna VAEs treináveis. E <em>diffusion models</em> são literalmente cadeias de amostragem iterativa: parta do ruído puro e vá removendo ruído passo a passo guiado por uma rede neural.</p>
+<p>
+O código abaixo implementa os dois controles que você mexe quando gera texto com um LLM. A função <code>temperatura</code> divide os logits por T antes do softmax: T menor concentra a probabilidade na opção mais provável, T maior espalha. A função <code>top_k</code> zera tudo menos as k melhores opções. Usamos um vetor pequeno de 5 logits pra dar pra ler a saída e ver, número a número, como T=0.5 aperta a distribuição e T=2.0 a espalha.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">temperatura</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">T</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">logits</span> <span class="o">/</span> <span class="n">T</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">probs</span> <span class="o">/</span> <span class="n">probs</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">top_k</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">indices</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argpartition</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="o">-</span><span class="n">k</span><span class="p">)[</span><span class="o">-</span><span class="n">k</span><span class="p">:]</span>
+</span></span><span class="line"><span class="cl">    <span class="n">mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">logits</span><span class="p">)</span> <span class="o">*</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span>
+</span></span><span class="line"><span class="cl">    <span class="n">mask</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span> <span class="o">=</span> <span class="n">logits</span><span class="p">[</span><span class="n">indices</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">    <span class="n">probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">mask</span> <span class="o">-</span> <span class="n">mask</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">probs</span> <span class="o">/</span> <span class="n">probs</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">logits</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;T=1.0:&#34;</span><span class="p">,</span> <span class="n">temperatura</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>  <span class="c1"># normal</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;T=0.5:&#34;</span><span class="p">,</span> <span class="n">temperatura</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>  <span class="c1"># mais determinístico</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;T=2.0:&#34;</span><span class="p">,</span> <span class="n">temperatura</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">))</span>  <span class="c1"># mais criativo</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;top-3:&#34;</span><span class="p">,</span> <span class="n">top_k</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-16" class="outline-3">
+<h3 id="headline-16">
+Processos estocásticos
+</h3>
+<div id="outline-text-headline-16" class="outline-text-3">
+<p>
+Um <strong>processo estocástico</strong> é uma sequência de variáveis aleatórias indexadas no tempo: em vez de um único número aleatório, um valor que evolui passo a passo. O mais simples é o <strong>passeio aleatório</strong>: a cada passo, jogue uma moeda e ande pra esquerda ou direita. A distância esperada depois de <code>n</code> passos é <code>√n</code> (não <code>n</code>, porque os passos se cancelam parcialmente).</p>
+<p>
+<strong>Cadeias de Markov</strong> são processos onde o próximo estado só depende do atual (não de toda a história). A geração de tokens em LLMs é uma cadeia de Markov: cada token é amostrado condicionado no contexto da janela, e o próximo depende do que foi gerado. O <strong>movimento browniano</strong> (versão contínua do passeio aleatório) é a base matemática dos modelos de difusão.</p>
+<p>
+O código abaixo simula um passeio aleatório de 1000 passos e compara a distância observada com a prevista, <code>√1000 ≈ 31.6</code>. A escolha do número de passos é o detalhe importante: com poucos passos a aleatoriedade domina e a previsão falha; com 1000, a média começa a se aproximar da teoria. Ver os dois números próximos é ver, de um jeito que dá pra rodar, o fato surpreendente de que um bêbado que anda aleatoriamente se afasta proporcionalmente à raiz do número de passos.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">random_walk</span><span class="p">(</span><span class="n">steps</span><span class="o">=</span><span class="mi">1000</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">pos</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">([</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">size</span><span class="o">=</span><span class="n">steps</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">pos</span><span class="o">**</span><span class="mi">2</span><span class="p">))</span>  <span class="c1"># deve ser ~sqrt(steps)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;Distância esperada: ~</span><span class="si">{</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">1000</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&#34;Distância observada: ~</span><span class="si">{</span><span class="n">random_walk</span><span class="p">()</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">&#34;</span><span class="p">)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-17" class="outline-2">
+<h2 id="headline-17">
+Tópicos aplicados: o que conecta a teoria ao treino real
+</h2>
+<div id="outline-text-headline-17" class="outline-text-2">
+<p>
+Os três blocos anteriores cobrem a espinha dorsal. O último bloco cobre ferramentas matemáticas que aparecem em situações específicas de treino e inferência.</p>
+<div id="outline-container-headline-18" class="outline-3">
+<h3 id="headline-18">
+Estabilidade numérica
+</h3>
+<div id="outline-text-headline-18" class="outline-text-3">
+<p>
+Computadores representam números com precisão finita (float32, float16, bfloat16). Quando você soma números de magnitudes muito diferentes, os pequenos desaparecem (<strong>underflow</strong>). Quando multiplica números grandes, o resultado excede o representável (<strong>overflow</strong>). Quando subtrai números quase iguais, perde precisão (<strong>cancelamento catastrófico</strong>).</p>
+<p>
+O <strong>log-sum-exp trick</strong> é a solução mais importante: <code>log(Σ exp(x_i)) = max(x) + log(Σ exp(x_i - max(x)))</code>. Subtrair o máximo antes de exponenciar evita overflow (sem isso, <code>exp(1000)</code> estoura o float). Toda <code>CrossEntropyLoss</code> do PyTorch faz isso internamente.</p>
+<p>
+<strong>Mixed precision</strong> (AMP) treina com float16 nas operações pesadas (forward, backward) e float32 nas críticas (atualização de pesos). Acelera o treino sem perder qualidade. Bfloat16 é ainda melhor: mesma faixa do float32 (8 bits de expoente), menos precisão nos 7 bits de mantissa, mas o bastante pra gradientes.</p>
+<p>
+O código abaixo mostra o log-sum-exp trick em ação com um caso que quebraria o jeito ingênuo. <code>exp(1000)</code> estoura qualquer float, então o softmax comum devolveria <code>nan</code>; subtraindo o máximo primeiro, o resultado sai correto: <code>[0.33, 0.33, 0.33]</code>. Usar valores grandes de propósito é o que torna o exemplo didático: é a diferença entre código que funciona e código que silenciosamente devolve lixo numérico.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">softmax_estavel</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">x_max</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">exp_x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">x_max</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">exp_x</span> <span class="o">/</span> <span class="n">exp_x</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">cross_entropy_estavel</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">target</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">log_probs</span> <span class="o">=</span> <span class="n">logits</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">logits</span> <span class="o">-</span> <span class="n">logits</span><span class="o">.</span><span class="n">max</span><span class="p">())))</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="o">-</span><span class="n">log_probs</span><span class="p">[</span><span class="n">target</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">1000</span><span class="p">,</span> <span class="mi">1000</span><span class="p">])</span>  <span class="c1"># valores grandes</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">softmax_estavel</span><span class="p">(</span><span class="n">x</span><span class="p">))</span>  <span class="c1"># [0.33, 0.33, 0.33], correto e sem NaN</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-19" class="outline-3">
+<h3 id="headline-19">
+Normas e distâncias
+</h3>
+<div id="outline-text-headline-19" class="outline-text-3">
+<p>
+A distância entre dois vetores pode ser medida de vários jeitos, e a escolha muda tudo. <strong>Distância Euclidiana</strong> (L2) é a mais comum: a linha reta, a hipotenusa. <strong>Distância Manhattan</strong> (L1) soma as diferenças absolutas: como andar em quarteirões. <strong>Distância Chebyshev</strong> (L∞) pega só a maior diferença entre coordenadas.</p>
+<p>
+<strong>Similaridade de cosseno</strong> mede o ângulo, não a magnitude. É a métrica dominante em NLP e embeddings porque dois textos sobre o mesmo assunto têm vetores que apontam na mesma direção, mesmo que um seja muito mais longo que o outro (magnitudes diferentes). Todo banco vetorial (Qdrant, Pinecone, Weaviate) usa similaridade de cosseno como padrão.</p>
+<p>
+A <strong>regularização L1</strong> (LASSO) produz pesos esparsos: muitos pesos viram exatamente zero, o que é seleção automática de features. <strong>L2</strong> (Ridge) encolhe todos os pesos proporcionalmente, o que é bom pra multicolinearidade.</p>
+<p>
+O código abaixo mede a distância entre os dois vetores mais simples que existem, <code>[1,0]</code> e <code>[0,1]</code>, os eixos do plano. Eles são perpendiculares, então dá pra prever cada número: L1 dá 2 (andar um quarteirão em cada eixo), L2 dá <code>√2 ≈ 1.414</code> (a diagonal), e a distância de cosseno dá 1 (ângulo reto). Com vetores tão simples, cada métrica tem um significado visual imediato, e fica claro por que escolher uma ou outra muda o resultado.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;L1:&#34;</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">b</span><span class="p">)))</span>                 <span class="c1"># 2 (Manhattan)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;L2:&#34;</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">((</span><span class="n">a</span> <span class="o">-</span> <span class="n">b</span><span class="p">)</span><span class="o">**</span><span class="mi">2</span><span class="p">)))</span>           <span class="c1"># 1.414 (Euclidiana)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="s2">&#34;Cosseno:&#34;</span><span class="p">,</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="n">b</span><span class="p">)</span><span class="o">/</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="o">*</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">b</span><span class="p">)))</span>  <span class="c1"># 1.0 (ortogonais)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-20" class="outline-3">
+<h3 id="headline-20">
+Redução de dimensionalidade
+</h3>
+<div id="outline-text-headline-20" class="outline-text-3">
+<p>
+<strong>Redução de dimensionalidade</strong> é espremer dados de muitas dimensões em poucas, mantendo o essencial. PCA (Principal Component Analysis) encontra as direções de maior variância nos dados e projeta tudo nelas. Você centraliza os dados, calcula a matriz de covariância (que mede como as features variam juntas), extrai os autovetores (componentes principais) e projeta. O gráfico de variância explicada acumulada mostra quantos componentes você precisa pra reter 95% da informação.</p>
+<p>
+t-SNE e UMAP são não-lineares: eles preservam distâncias locais (pontos próximos no espaço original ficam próximos na projeção 2D/3D), mas distorcem as globais. São ferramentas de visualização, não de pré-processamento. Não use t-SNE pra reduzir features antes de treinar; use PCA.</p>
+<p>
+O código abaixo implementa o PCA em seis linhas, sem biblioteca pronta, pra expor cada passo que o scikit-learn esconde. Centralizar, calcular covariância, tirar autovetores, ordenar por autovalor e projetar: é a receita completa. Geramos 200 pontos em 10 dimensões e projetamos em 2; o <code>print</code> mostra o shape (200,2), confirmando que 10 dimensões viraram 2. Ver o PCA inteiro nesse tamanho desmistifica o que as bibliotecas fazem numa linha.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">pca</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">n_components</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">X_centered</span> <span class="o">=</span> <span class="n">X</span> <span class="o">-</span> <span class="n">X</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">cov</span> <span class="o">=</span> <span class="p">(</span><span class="n">X_centered</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">X_centered</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">eigenvalues</span><span class="p">,</span> <span class="n">eigenvectors</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">cov</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">eigenvalues</span><span class="p">)[::</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">X_centered</span> <span class="o">@</span> <span class="n">eigenvectors</span><span class="p">[:,</span> <span class="n">idx</span><span class="p">[:</span><span class="n">n_components</span><span class="p">]]</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="n">X_proj</span> <span class="o">=</span> <span class="n">pca</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">X_proj</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>  <span class="c1"># (200, 2)</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-21" class="outline-3">
+<h3 id="headline-21">
+Complexos e Fourier
+</h3>
+<div id="outline-text-headline-21" class="outline-text-3">
+<p>
+<strong>Números complexos</strong> (<code>a + bi</code>, onde <code>i² = -1</code>) são uma ferramenta elegante pra representar rotações. Euler mostrou que <code>e^(iθ) = cos(θ) + i·sin(θ)</code>: a exponencial complexa é um ponto no círculo unitário. Multiplicar por <code>e^(iθ)</code> gira um vetor em θ radianos.</p>
+<p>
+Os <strong>positional encodings</strong> dos Transformers usam senos e cossenos de diferentes frequências, que, na forma complexa, são simplesmente <code>e^(i·pos·freq)</code>, rotações de ângulos proporcionais à posição da palavra. <strong>RoPE</strong> (Rotary Position Embedding) leva isso ao extremo: gira os vetores de atenção por um ângulo que depende da posição, aplicando uma matriz de rotação 2D a pares de dimensões.</p>
+<p>
+A <strong>Transformada de Fourier</strong> decompõe um sinal em suas frequências constituintes, como um equalizador separa uma música em graves, médios e agudos. A FFT (Cooley-Tukey) faz isso em O(N log N) dividindo e conquistando. O <strong>teorema da convolução</strong> diz que convolução no domínio do tempo = multiplicação no domínio da frequência: <code>conv(x, h) = IFFT(FFT(x) * FFT(h))</code>. Pra kernels grandes, é mais rápido fazer via FFT. O FNet é um transformer que substitui atenção por FFT, indo de O(N²) pra O(N log N).</p>
+<p>
+O código abaixo implementa a DFT (a versão direta da Transformada de Fourier) do zero, em uma linha de multiplicação de matriz. O sinal escolhido, <code>[1,2,3,4,3,2,1,0]</code>, é um pico suave que sobe e desce uma vez, então esperamos ver a maior energia concentrada na frequência fundamental. A DFT direta é O(N²), e entender essa versão simples é o que faz você apreciar por que a FFT, que faz o mesmo em O(N log N), foi um dos algoritmos mais importantes da história.</p>
+<div class="src src-python">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="nn">np</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">def</span> <span class="nf">dft</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">    <span class="n">N</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="n">k</span> <span class="o">=</span> <span class="n">n</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="n">N</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="mi">2</span><span class="n">j</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">k</span> <span class="o">*</span> <span class="n">n</span> <span class="o">/</span> <span class="n">N</span><span class="p">),</span> <span class="n">x</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">signal</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="n">frequencias</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">dft</span><span class="p">(</span><span class="n">signal</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl"><span class="nb">print</span><span class="p">(</span><span class="n">frequencias</span><span class="p">)</span>  <span class="c1"># pico na frequência dominante</span></span></span></code></pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-headline-22" class="outline-2">
+<h2 id="headline-22">
+O que levar disso
+</h2>
+<div id="outline-text-headline-22" class="outline-text-2">
+<p>
+Matemática pra IA não é decoreba de fórmula. É um conjunto de ferramentas mentais que te deixam ler um paper, entender por que seu treino divergiu e saber a diferença entre &#34;tente Adam&#34; e &#34;seu gradiente está explodindo porque os autovalores da RNN passaram de 1&#34;.</p>
+<p>
+Se você chegou até aqui, você tem intuição sobre:</p>
+<ul>
+<li>Álgebra linear: vetores, matrizes, transformações, SVD, tensores, einsum, sistemas lineares, grafos e GNNs.</li>
+<li>Cálculo e otimização: derivadas, gradiente descendente, backpropagation, SGD/Momentum/Adam, convexidade.</li>
+<li>Probabilidade e estatística: distribuições, entropia, Bayes, Naive Bayes, testes estatísticos, bootstrap.</li>
+<li>Amostragem: CDF, rejeição, MCMC, temperature/top-k/top-p, reparameterization trick, difusão, processos estocásticos.</li>
+<li>Tópicos aplicados: estabilidade numérica (log-sum-exp, mixed precision), normas e distâncias (L1/L2/cosseno), PCA/SVD/t-SNE, Fourier/FFT, complexos e RoPE.</li>
+</ul>
+<p>Nada disso exige um doutorado. Exige sentar, escrever um <code>np.einsum</code> de atenção multi-cabeça, ver o output com shape errado, corrigir, e repetir até fazer sentido. A matemática da IA se aprende fazendo.</p>
+</div>
+</div>
+
+  </div>
+</article>
+
+  </div>
+
+  <footer>
+    <div class="footer-inner">
+      <p>&copy; 2026 lobovit</p>
+    </div>
+  </footer>
+
+<script>window.Prism = window.Prism || {}; Prism.manual = true;</script>
+<script src="/vendor/prism/prism-core.min.js"></script>
+<script src="/vendor/prism/prism-clike.min.js"></script>
+<script src="/vendor/prism/prism-bash.min.js"></script>
+<script src="/vendor/prism/prism-c.min.js"></script>
+<script src="/vendor/prism/prism-cpp.min.js"></script>
+<script src="/vendor/prism/prism-rust.min.js"></script>
+<script src="/vendor/prism/prism-go.min.js"></script>
+<script src="/vendor/prism/prism-javascript.min.js"></script>
+<script src="/vendor/prism/prism-typescript.min.js"></script>
+<script src="/vendor/prism/prism-clojure.min.js"></script>
+<script src="/vendor/prism/prism-lisp.min.js"></script>
+<script src="/vendor/prism/prism-swift.min.js"></script>
+<script src="/vendor/prism/prism-zig.min.js"></script>
+<script src="/vendor/prism/prism-sql.min.js"></script>
+<script src="/vendor/prism/prism-autoloader.min.js"></script>
+<script src="/vendor/mermaid/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: {
+    fontFamily: '"Inter", system-ui, sans-serif',
+    fontSize: '14px',
+    primaryColor: '#1e1e28',
+    primaryTextColor: '#d4d4e0',
+    primaryBorderColor: '#25252f',
+    lineColor: '#7c9aff',
+    secondaryColor: '#13131a',
+    tertiaryColor: '#18181f'
+  }});
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('code.language-mermaid').forEach(function(el) {
+      var mDiv = document.createElement('div');
+      mDiv.className = 'mermaid';
+      mDiv.textContent = el.textContent;
+      var wrap = el.closest('.src-mermaid') || el.closest('.src') || el.closest('.highlight') || el.parentElement;
+      if (wrap) wrap.replaceWith(mDiv);
+    });
+    mermaid.run();
+  });
+</script>
+  <button class="back-to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">^ top</button>
+  <script>
+    document.querySelectorAll('.content table').forEach(function(t) {
+      if (t.closest('.table-wrapper')) return;
+      var w = document.createElement('div');
+      w.className = 'table-wrapper';
+      t.parentNode.insertBefore(w, t);
+      w.appendChild(t);
+    });
+  </script>
+  <script>
+    var btn = document.querySelector('.back-to-top');
+    var progress = document.getElementById('reading-progress');
+    window.addEventListener('scroll', function() {
+      btn.classList.toggle('visible', window.scrollY > 400);
+      var scrollTop = window.scrollY;
+      var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      var scrollPercent = (scrollTop / docHeight) * 100;
+      progress.style.width = scrollPercent + '%';
+    });
+  </script>
+</body>
+</html>

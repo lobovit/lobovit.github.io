@@ -37,3 +37,7 @@ taxonomies:
 
 permalinks:
   post: /:contentbasename/
+
+security:
+  allowContent:
+    - '! ^text/html$'
