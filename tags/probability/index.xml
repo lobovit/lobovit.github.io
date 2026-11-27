@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Probability on lobovit</title>
-		<link>https://lobovit.github.io/tags/probability/</link>
+		<link>http://localhost:1313/tags/probability/</link>
 		<description>Recent content in Probability on lobovit</description>
 		<generator>Hugo</generator>
 		<language>pt-br</language>
@@ -12,12 +12,12 @@
 		
 			<lastBuildDate>Mon, 25 May 2026 14:00:00 -0300</lastBuildDate>
 		
-			<atom:link href="https://lobovit.github.io/tags/probability/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="http://localhost:1313/tags/probability/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>02 - AI Engineering from scratch: a matemática que a IA realmente usa</title>
-				<link>https://lobovit.github.io/02-ai-math-foundations/</link>
+				<link>http://localhost:1313/02-ai-math-foundations/</link>
 				<pubDate>Mon, 25 May 2026 14:00:00 -0300</pubDate>
-				<guid>https://lobovit.github.io/02-ai-math-foundations/</guid>
+				<guid>http://localhost:1313/02-ai-math-foundations/</guid>
 				<description>&lt;p&gt;&#xA;Matemática assusta. E matemática pra IA assusta mais ainda, porque você ouve termos como &amp;#34;decomposição em valores singulares&amp;#34;, &amp;#34;retropropagação via regra da cadeia&amp;#34; e &amp;#34;amostragem de Metropolis-Hastings&amp;#34; antes mesmo de ter certeza do que é um autovalor. A sensação é de que você precisa de um doutorado antes de importar o PyTorch.&lt;/p&gt;&#xA;&lt;p&gt;&#xA;Não precisa. E eu vou te provar isso mostrando que a matemática da IA, no fundo, responde a três perguntas bem simples:&lt;/p&gt;</description>
 			</item>
 	</channel>

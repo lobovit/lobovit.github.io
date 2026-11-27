@@ -3,7 +3,7 @@ title = "02 - AI Engineering from scratch: a matemática que a IA realmente usa"
 description = "De vetores a processos estocásticos, o que você precisa de matemática pra entender o que acontece dentro de uma rede neural"
 date = 2026-05-25T14:00:00-03:00
 tags = ["AI", "math", "linear-algebra", "calculus", "probability", "optimization", "python"]
-draft = false
+draft = true
 weight = 1
 author = "Vitor Lobo Ramos"
 +++

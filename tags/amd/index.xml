@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 	<channel>
 		<title>Amd on lobovit</title>
-		<link>https://lobovit.github.io/tags/amd/</link>
+		<link>http://localhost:1313/tags/amd/</link>
 		<description>Recent content in Amd on lobovit</description>
 		<generator>Hugo</generator>
 		<language>pt-br</language>
@@ -12,12 +12,12 @@
 		
 			<lastBuildDate>Wed, 27 May 2026 10:00:00 -0300</lastBuildDate>
 		
-			<atom:link href="https://lobovit.github.io/tags/amd/index.xml" rel="self" type="application/rss+xml" />
+			<atom:link href="http://localhost:1313/tags/amd/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>01 - AI Engineering from scratch: setup do zero</title>
-				<link>https://lobovit.github.io/01-ai-setup/</link>
+				<link>http://localhost:1313/01-ai-setup/</link>
 				<pubDate>Wed, 27 May 2026 10:00:00 -0300</pubDate>
-				<guid>https://lobovit.github.io/01-ai-setup/</guid>
+				<guid>http://localhost:1313/01-ai-setup/</guid>
 				<description>&lt;p&gt;&#xA;Este artigo é uma parte de uma série de outros artigos que pretendo escrever sobre AI Engineering From Scratch baseados no projeto &lt;a href=&#34;https://github.com/rohitg00/ai-engineering-from-scratch&#34;&gt;ai-engineering-from-scratch&lt;/a&gt; de Rohit Ghumare. Portanto, estou assumindo que você já tenha alguma noção e familiaridade com terminal, git, docker etc.&lt;/p&gt;&#xA;&lt;p&gt;&#xA;Os artigos cobrem de regressão linear a agentes multi-modelo, passando por CNNs (redes convolucionais, as que reconhecem objetos em imagens), transformers (a arquitetura por trás do GPT e do Claude), RAG (Retrieval-Augmented Generation quando você dá documentos de contexto pro LLM antes de perguntar), fine-tuning (ajustar um modelo pré-treinado com seus próprios dados) e inferência em produção (servir o modelo treinado pra usuários reais). E nenhuma delas funciona se o ambiente não estiver pronto.&lt;/p&gt;</description>
 			</item>
 	</channel>

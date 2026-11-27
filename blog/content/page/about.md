@@ -21,42 +21,42 @@ weight = 1
 <section class="projects-section">
   <div class="section-label">// projetos</div>
   <div class="projects-grid">
-    <div class="project-card">
+    <a class="project-card" href="https://github.com/ollantacorp/Ollanta" target="_blank" rel="noopener">
       <div class="project-lang">go</div>
       <h3>Ollanta</h3>
       <p>análise estática multi-linguagem</p>
-      <a href="https://github.com/ollantacorp/Ollanta" target="_blank" rel="noopener">github →</a>
-    </div>
-    <div class="project-card">
+      <span class="project-link">github →</span>
+    </a>
+    <a class="project-card" href="https://github.com/lobovit/gopherlab" target="_blank" rel="noopener">
       <div class="project-lang">go</div>
       <h3>GopherLab</h3>
       <p>laboratório de experimentos em Go</p>
-      <a href="https://github.com/lobovit/gopherlab" target="_blank" rel="noopener">github →</a>
-    </div>
-    <div class="project-card">
+      <span class="project-link">github →</span>
+    </a>
+    <a class="project-card" href="https://github.com/lobovit/checkrc" target="_blank" rel="noopener">
       <div class="project-lang">c / rust</div>
       <h3>Checkrc</h3>
       <p>validador de configurações para FreeBSD</p>
-      <a href="https://github.com/lobovit/checkrc" target="_blank" rel="noopener">github →</a>
-    </div>
-    <div class="project-card">
+      <span class="project-link">github →</span>
+    </a>
+    <a class="project-card" href="https://github.com/lobovit/org-editor" target="_blank" rel="noopener">
       <div class="project-lang">typescript</div>
       <h3>org-editor</h3>
       <p>editor Org-mode no navegador, estilo StackEdit</p>
-      <a href="https://github.com/lobovit/org-editor" target="_blank" rel="noopener">github →</a>
-    </div>
-    <div class="project-card">
+      <span class="project-link">github →</span>
+    </a>
+    <a class="project-card" href="https://github.com/olanta/OLTN" target="_blank" rel="noopener">
       <div class="project-lang">typescript</div>
       <h3>OLTN</h3>
       <p>cliente web Mastodon/fediverse com layout em deck</p>
-      <a href="https://github.com/olanta/OLTN" target="_blank" rel="noopener">github →</a>
-    </div>
-    <div class="project-card">
+      <span class="project-link">github →</span>
+    </a>
+    <a class="project-card" href="https://github.com/olanta/OLTNM" target="_blank" rel="noopener">
       <div class="project-lang">kotlin</div>
       <h3>OLTNM</h3>
       <p>cliente Android nativo do OLTN</p>
-      <a href="https://github.com/olanta/OLTNM" target="_blank" rel="noopener">github →</a>
-    </div>
+      <span class="project-link">github →</span>
+    </a>
   </div>
 </section>
 
@@ -144,10 +144,13 @@ weight = 1
   }
 
   .project-card {
+    display: block;
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
     padding: 1.2rem;
+    color: inherit;
+    text-decoration: none;
     transition: all 0.2s ease;
   }
 
@@ -179,15 +182,14 @@ weight = 1
     margin-bottom: 0.8rem;
   }
 
-  .project-card a {
+  .project-link {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.75rem;
     color: var(--text-muted);
-    text-decoration: none;
     transition: color 0.2s;
   }
 
-  .project-card a:hover {
+  .project-card:hover .project-link {
     color: var(--accent);
   }
 

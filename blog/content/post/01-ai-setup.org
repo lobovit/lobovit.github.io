@@ -3,7 +3,7 @@ title = "01 - AI Engineering from scratch: setup do zero"
 description = "Tudo que você precisa configurar antes de escrever uma única linha de PyTorch, do Python ao PyTorch com GPU"
 date = 2026-05-27T10:00:00-03:00
 tags = ["AI", "setup", "tooling", "python", "go", "gpu", "amd", "rocm", "cuda"]
-draft = false
+draft = true
 weight = 1
 author = "Vitor Lobo Ramos"
 +++
