@@ -1,0 +1,115 @@
++++
+title = "defer em C: limpeza de recursos no fim do bloco"
+description = "O que é o defer, como ele funciona e por que virou a especificação técnica ISO/DIS 25755."
+date = 2026-12-01T12:00:00-00:00
+tags = ["C", "Compiladores", "defer"]
+draft = false
+author = "Vitor Lobo"
++++
+
+* O problema que o defer resolve
+
+Quem escreve C conhece a rotina. Você aloca memória com ~malloc~, trava um [[https://en.wikipedia.org/wiki/Mutual_exclusion][mutex]] com ~mtx_lock~ (a trava que coordena o acesso entre threads), abre uma transação ou incrementa o [[https://en.wikipedia.org/wiki/Reference_counting][contador de referências]] de um objeto. Depois, em cada caminho de saída da função, precisa lembrar de fazer a limpeza na ordem certa. Um ~return~ no meio do caminho, um ~goto~ para um label de erro ou um ~break~ dentro de um laço pode pular justamente a linha que liberava o recurso.
+
+Em código pequeno isso é chato. Em código grande vira uma classe de bug que aparece em auditoria de segurança, em produção e em [[https://en.wikipedia.org/wiki/Common_Vulnerabilities_and_Exposures][CVE]]. O compilador não sabe que aquele ~free~ era obrigatório. Ele só vê um ponteiro que ninguém mais usa.
+
+O ~defer~ existe para tirar essa responsabilidade da sua memória. Você registra o que deve ser feito no fim do bloco e segue escrevendo o código normal. Se o bloco terminar por ~return~, por ~break~, por ~continue~ ou por um ~goto~ para fora, a limpeza acontece de qualquer jeito.
+
+* O que é o defer
+
+O ~defer~ é um mecanismo de "desfazer" ligado ao bloco onde ele aparece. Você escreve ~defer free(p);~ logo depois do ~malloc~, e o compilador garante que aquele ~free~ vai rodar quando o bloco terminar. A ligação é léxica, ou seja, depende da posição do ~defer~ no texto do programa e do escopo em que ele foi escrito. Não existe uma pilha em tempo de execução guardando esses registros.
+
+Na prática, o compilador copia o código do ~defer~ para cada saída daquele escopo. Isso é o que permite o comportamento previsível sem alocação extra e sem rastrear fluxo em tempo de execução.
+
+Um exemplo pequeno mostra as regras principais. O programa abaixo monta uma frase com vários ~defer~ e um bloco aninhado:
+
+#+BEGIN_SRC c
+#include <stdio.h>
+
+int main(void) {
+    const char *s = "nao vai aparecer";
+    defer printf(" latido!\"");
+    defer printf("%s", s);
+    defer {
+        defer printf(" au au");
+        printf(" diz");
+    }
+    printf("\"cachorro");
+    s = " au au";
+    return 0;
+}
+#+END_SRC
+
+A saída é esta:
+
+#+BEGIN_EXAMPLE
+"cachorro diz au au au au latido!"
+#+END_EXAMPLE
+
+No exemplo, o bloco ~defer { ... }~ rodou antes dos outros porque os ~defer~ de um mesmo escopo executam em ordem inversa, como uma pilha. Dentro dele havia outro ~defer~, que rodou no fim daquele bloco interno. As chaves são opcionais quando você tem só uma instrução, igual a um ~if~ ou um ~for~. E a variável ~s~ foi impressa com o valor que ela tinha no momento da execução, ou seja, ~" au au"~, e não com o valor do momento em que o ~defer~ foi escrito.
+
+* A diferença para o Go
+
+O nome lembra o ~defer~ do Go, mas o comportamento não é o mesmo. No Go, o ~defer~ é preso à função inteira. Ele é içado para o fim da função, mesmo que tenha sido escrito dentro de um laço. Em C, o ~defer~ pertence ao bloco mais interno onde aparece. Essa diferença parece detalhe de implementação até você escrever algo assim:
+
+#+BEGIN_SRC go
+for i := 0; i < 42; i++ {
+    m.Lock()
+    defer m.Unlock()
+    x = x + 1
+}
+#+END_SRC
+
+Esse código trava na segunda iteração. O ~defer m.Unlock()~ não roda no fim de cada volta do laço, e sim no fim da função. O ~Lock~ seguinte encontra o mutex ainda travado e o programa fica parado para sempre. A solução em Go costuma ser envolver o corpo do laço em uma função anônima só para forçar o escopo, o que é feio e fácil de esquecer.
+
+Em C, o ~defer~ do exemplo rodaria a cada iteração, porque o bloco do ~for~ termina ali. O comportamento é o mesmo que você já espera de uma variável automática que morre no fim do bloco.
+
+* Variáveis e o momento do return
+
+O ~defer~ se refere às variáveis do escopo diretamente, como se pegasse um ponteiro para cada uma e desreferenciasse automaticamente. Isso é importante em exemplos como o do mutex: se o ~defer~ copiasse o valor de ~m~, o ~unlock~ poderia operar em uma cópia e o travamento continuaria. Como o ~defer~ não pode sair do escopo, essa referência direta não cria os problemas de captura que aparecem em funções anônimas.
+
+O outro ponto delicado é a ordem em relação ao ~return~. O ~defer~ roda depois que a expressão do ~return~ foi calculada, mas antes de a função devolver o controle. Considere:
+
+#+BEGIN_SRC c
+defer drop(&buf);
+return use(&buf);
+#+END_SRC
+
+A função ~use~ precisa do buffer válido. Se o ~defer~ rodasse antes de ~use~, você teria um [[https://en.wikipedia.org/wiki/Dangling_pointer][use-after-free]]. Por isso a ordem é essa: calcula o retorno, roda a limpeza, sai da função.
+
+Essa escolha tem um efeito colateral. Um ~defer~ não consegue mais mudar o valor que já foi calculado para o ~return~. Quem tenta usar o ~defer~ como último ajuste no retorno vai se decepcionar. A proposta prefere manter a compatibilidade com destrutores de C++ e com as práticas que já existem em [[https://gcc.gnu.org/][GCC]], [[https://clang.llvm.org/][Clang]] e [[https://learn.microsoft.com/en-us/cpp/][MSVC]].
+
+* O que o padrão não deixa fazer
+
+A especificação proíbe algumas coisas que as extensões antigas permitiam. Você não pode usar ~goto~ para entrar no meio de um bloco ~defer~, nem pular por cima de um ~defer~ que estava no caminho. Também não pode usar ~return~, ~break~ ou ~continue~ dentro do bloco de um ~defer~. O motivo é simples: não existe comportamento óbvio para "sair de um bloco que ainda está sendo executado no fim de outro bloco".
+
+Já os saltos em tempo de execução, como [[https://en.cppreference.com/w/c/program/longjmp][longjmp]], são tratados como comportamento não especificado. Isso significa que ~exit~ e ~quick_exit~ não executam os ~defer~ pendentes, do mesmo jeito que destrutores de C++ não rodam quando você chama ~exit~. Também não há garantia se um ~longjmp~ atravessar um ~defer~.
+
+* Por que virou uma especificação técnica
+
+O ~defer~ não entrou direto no rascunho do padrão C. Ele vai sair como a [[https://en.wikipedia.org/wiki/Technical_specification][Technical Specification]] ISO/DIS 25755, ainda em rascunho. A proposta aponta duas razões:
+
+1. Os fabricantes de compiladores disseram que conseguem disponibilizar o recurso mais rápido por uma TS do que pelo rascunho do padrão. Pode ser verdade ou não, mas o argumento foi aceito.
+2. O ~defer~ foi proposto antes de estar pronto, em meio à correria do [[https://en.wikipedia.org/wiki/C23_(C_standard_revision)][C23]]. Havia ideias incompatíveis na mesa, como capturar variáveis por valor no momento do ~defer~ ou prender o ~defer~ ao escopo da função, no estilo Go. Quando a proposta voltou com um desenho mais concreto, o comitê preferiu mandar o assunto para uma TS em vez de colocar no padrão. Uma votação posterior mostrou apoio às duas opções, com mais consenso para a TS.
+
+Existe uma preocupação com a Microsoft, que costuma ignorar extensões de GCC e Clang. Se isso acontecer de novo, a experiência de uso ficará restrita aos lugares que já dependem do recurso no compilador. Ainda assim, a TS é um teste: se os fabricantes não implementarem rápido, isso deve pesar nas próximas decisões sobre usar TS para outras ideias.
+
+* E o C++?
+
+Quem vem de C++ olha para o ~defer~ e pensa em destrutores. Boa parte dos casos realmente é coberta por [[https://en.wikipedia.org/wiki/Resource_acquisition_is_initialization][RAII]], mas não todos. A proposta de incluir um ~scope_guard~ na biblioteca padrão de C++ foi abandonada, e as tentativas de revivê-la não foram adiante.
+
+Em alguns casos o ~defer~ sai na frente. Fluxos de entrada e saída de C++ não podem lançar exceções no destrutor e em geral não podem bloquear, então erros de flush ao fechar o arquivo podem ser engolidos. Um ~defer~ pode tratar esse erro explicitamente. Também há o atrito com [[https://en.cppreference.com/w/cpp/language/noexcept][noexcept]], que complica o uso de RAII como mecanismo de rollback em caso de exceção.
+
+* Por que isso importa na prática
+
+Em dezembro de 2023, Victor Yodaiken publicou uma crítica chamada "Don't Defer". O argumento era que bastava centralizar a limpeza em uma função e usar um único ponto de saída. O autor da proposta respondeu com um exemplo de código real que usava ~freeall~ e mostrou que a reescrita ainda deixava escapar alocações feitas dentro do laço.
+
+Um exemplo citado é o [[https://nvd.nist.gov/vuln/detail/CVE-2021-3744][CVE-2021-3744]]. A função tinha exatamente o que Yodaiken recomendava: um ponto de saída, uma sequência de ~goto~ para limpeza, revisão de código e um contexto sério, o [[https://www.kernel.org/][kernel do Linux]]. Mesmo assim, um dos caminhos de erro não liberava a estrutura ~tag~. O problema era um vazamento de informação potencialmente sensível, com impacto máximo de negação de serviço.
+
+Com ~defer~, a limpeza deixa de depender de você lembrar de cada saída. Você adiciona uma verificação nova, um ~return~ novo ou um ~goto~ novo, e o ~free~ continua garantido.
+
+* O que fazer agora
+
+Se você mantém um compilador, escreve patches ou só gosta de mexer com ferramentas de C, a hora de implementar e testar o ~defer~ é agora, antes do C2Y. Quem já implementou encontrou bugs no próprio código por causa dele. O recurso pode ser escondido atrás de uma flag como ~-fdefer-ts~, ou liberado direto.
+
+Também vale ser chato com os fabricantes. Registre bugs nos trackers, procure threads existentes nas listas e cobre posição pública. O comitê está mais exigente com consenso, e as extensões correm mais risco quando ninguém reclama. Deixar a mudança passar em silêncio é a maneira mais fácil de ela não acontecer.
