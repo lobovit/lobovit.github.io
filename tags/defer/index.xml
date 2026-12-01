@@ -10,13 +10,13 @@
 		
 		
 		
-			<lastBuildDate>Tue, 01 Dec 2026 12:00:00 +0000</lastBuildDate>
+			<lastBuildDate>Mon, 30 Nov 2026 19:00:00 +0000</lastBuildDate>
 		
 			<atom:link href="https://lobovit.github.io/tags/defer/index.xml" rel="self" type="application/rss+xml" />
 			<item>
 				<title>defer em C: limpeza de recursos no fim do bloco</title>
 				<link>https://lobovit.github.io/defer-c/</link>
-				<pubDate>Tue, 01 Dec 2026 12:00:00 +0000</pubDate>
+				<pubDate>Mon, 30 Nov 2026 19:00:00 +0000</pubDate>
 				<guid>https://lobovit.github.io/defer-c/</guid>
 				<description>&lt;div id=&#34;outline-container-headline-1&#34; class=&#34;outline-2&#34;&gt;&#xA;&lt;h2 id=&#34;headline-1&#34;&gt;&#xA;O problema que o defer resolve&#xA;&lt;/h2&gt;&#xA;&lt;div id=&#34;outline-text-headline-1&#34; class=&#34;outline-text-2&#34;&gt;&#xA;&lt;p&gt;&#xA;Quem escreve C conhece a rotina. Você aloca memória com &lt;code&gt;malloc&lt;/code&gt;, trava um &lt;a href=&#34;https://en.wikipedia.org/wiki/Mutual_exclusion&#34;&gt;mutex&lt;/a&gt; com &lt;code&gt;mtx_lock&lt;/code&gt; (a trava que coordena o acesso entre threads), abre uma transação ou incrementa o &lt;a href=&#34;https://en.wikipedia.org/wiki/Reference_counting&#34;&gt;contador de referências&lt;/a&gt; de um objeto. Depois, em cada caminho de saída da função, precisa lembrar de fazer a limpeza na ordem certa. Um &lt;code&gt;return&lt;/code&gt; no meio do caminho, um &lt;code&gt;goto&lt;/code&gt; para um label de erro ou um &lt;code&gt;break&lt;/code&gt; dentro de um laço pode pular justamente a linha que liberava o recurso.&lt;/p&gt;&#xA;&lt;p&gt;&#xA;Em código pequeno isso é chato. Em código grande vira uma classe de bug que aparece em auditoria de segurança, em produção e em &lt;a href=&#34;https://en.wikipedia.org/wiki/Common_Vulnerabilities_and_Exposures&#34;&gt;CVE&lt;/a&gt;. O compilador não sabe que aquele &lt;code&gt;free&lt;/code&gt; era obrigatório. Ele só vê um ponteiro que ninguém mais usa.&lt;/p&gt;&#xA;&lt;p&gt;&#xA;O &lt;code&gt;defer&lt;/code&gt; existe para tirar essa responsabilidade da sua memória. Você registra o que deve ser feito no fim do bloco e segue escrevendo o código normal. Se o bloco terminar por &lt;code&gt;return&lt;/code&gt;, por &lt;code&gt;break&lt;/code&gt;, por &lt;code&gt;continue&lt;/code&gt; ou por um &lt;code&gt;goto&lt;/code&gt; para fora, a limpeza acontece de qualquer jeito.&lt;/p&gt;&#xA;&lt;/div&gt;&#xA;&lt;/div&gt;</description>
 			</item>

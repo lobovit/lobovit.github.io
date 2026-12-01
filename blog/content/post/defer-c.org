@@ -113,3 +113,9 @@ Com ~defer~, a limpeza deixa de depender de você lembrar de cada saída. Você 
 Se você mantém um compilador, escreve patches ou só gosta de mexer com ferramentas de C, a hora de implementar e testar o ~defer~ é agora, antes do C2Y. Quem já implementou encontrou bugs no próprio código por causa dele. O recurso pode ser escondido atrás de uma flag como ~-fdefer-ts~, ou liberado direto.
 
 Também vale ser chato com os fabricantes. Registre bugs nos trackers, procure threads existentes nas listas e cobre posição pública. O comitê está mais exigente com consenso, e as extensões correm mais risco quando ninguém reclama. Deixar a mudança passar em silêncio é a maneira mais fácil de ela não acontecer.
+
+* Fontes
+
+- [[https://gustedt.wordpress.com/2026/02/15/defer-available-in-gcc-and-clang/][Jens Gustedt: defer disponível no GCC e no Clang]]
+- [[https://thephd.dev/_vendor/future_cxx/papers/C%20-%20Improved%20__attribute__%28%28cleanup%29%29%20Through%20defer.html#:~:text=2.1.%20Revision%206%20%2D%20March%2020th%2C%202026.,25755%20SHOULD%20TAKE%20TS%2025755%20AS%20AUTHORATATIVE][Proposta: melhoria do atributo cleanup com defer (ISO/DIS 25755)]]
+- [[https://thephd.dev/c2y-the-defer-technical-specification-its-time-go-go-go#:~:text=We%20have%20more%20interesting%20code%20and%20greater,TS%20is%20supposed%20to%20bring%20for%20C][ThePhD: C2Y, the defer Technical Specification, it's time, go go go]]
