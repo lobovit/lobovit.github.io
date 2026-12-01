@@ -1,7 +1,7 @@
 +++
 title = "defer em C: limpeza de recursos no fim do bloco"
 description = "O que é o defer, como ele funciona e por que virou a especificação técnica ISO/DIS 25755."
-date = 2026-12-01T12:00:00-00:00
+date = 2026-11-30T19:00:00-00:00
 tags = ["C", "Compiladores", "defer"]
 draft = false
 author = "Vitor Lobo"
