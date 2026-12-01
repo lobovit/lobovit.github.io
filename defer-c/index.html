@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="/favicon.svg">
+  <title>defer em C: limpeza de recursos no fim do bloco — lobovit</title>
+  <meta name="description" content="engenharia de software, compiladores, sistemas e programacao">
+  <link rel="stylesheet" href="/css/main.css?v=4">
+  <link rel="stylesheet" href="/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="/vendor/prism/prism-mocha.min.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="site-title" href="/">/home/lobovit_</a>
+    <div class="nav-right">
+      <ul class="nav-links">
+        
+        <li><a href="/page/about/">about</a></li>
+        
+        <li><a href="/page/contact/">contact</a></li>
+        
+      </ul>
+      
+      <a href="https://github.com/lobovit" class="nav-github" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" width="18" height="18"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      
+    </div>
+  </nav>
+
+  <div class="reading-progress" id="reading-progress"></div>
+  <div class="frame">
+    
+<article class="single">
+  <header>
+    <h1>defer em C: limpeza de recursos no fim do bloco</h1>
+    <p class="meta">
+      <time>2026-12-01</time>
+       · <span class="tag tag-default">C</span><span class="tag tag-default">Compiladores</span><span class="tag tag-default">defer</span>
+    </p>
+  </header>
+  <div class="content">
+    
+<div id="outline-container-headline-1" class="outline-2">
+<h2 id="headline-1">
+O problema que o defer resolve
+</h2>
+<div id="outline-text-headline-1" class="outline-text-2">
+<p>
+Quem escreve C conhece a rotina. Você aloca memória com <code>malloc</code>, trava um <a href="https://en.wikipedia.org/wiki/Mutual_exclusion">mutex</a> com <code>mtx_lock</code> (a trava que coordena o acesso entre threads), abre uma transação ou incrementa o <a href="https://en.wikipedia.org/wiki/Reference_counting">contador de referências</a> de um objeto. Depois, em cada caminho de saída da função, precisa lembrar de fazer a limpeza na ordem certa. Um <code>return</code> no meio do caminho, um <code>goto</code> para um label de erro ou um <code>break</code> dentro de um laço pode pular justamente a linha que liberava o recurso.</p>
+<p>
+Em código pequeno isso é chato. Em código grande vira uma classe de bug que aparece em auditoria de segurança, em produção e em <a href="https://en.wikipedia.org/wiki/Common_Vulnerabilities_and_Exposures">CVE</a>. O compilador não sabe que aquele <code>free</code> era obrigatório. Ele só vê um ponteiro que ninguém mais usa.</p>
+<p>
+O <code>defer</code> existe para tirar essa responsabilidade da sua memória. Você registra o que deve ser feito no fim do bloco e segue escrevendo o código normal. Se o bloco terminar por <code>return</code>, por <code>break</code>, por <code>continue</code> ou por um <code>goto</code> para fora, a limpeza acontece de qualquer jeito.</p>
+</div>
+</div>
+<div id="outline-container-headline-2" class="outline-2">
+<h2 id="headline-2">
+O que é o defer
+</h2>
+<div id="outline-text-headline-2" class="outline-text-2">
+<p>
+O <code>defer</code> é um mecanismo de &#34;desfazer&#34; ligado ao bloco onde ele aparece. Você escreve <code>defer free(p);</code> logo depois do <code>malloc</code>, e o compilador garante que aquele <code>free</code> vai rodar quando o bloco terminar. A ligação é léxica, ou seja, depende da posição do <code>defer</code> no texto do programa e do escopo em que ele foi escrito. Não existe uma pilha em tempo de execução guardando esses registros.</p>
+<p>
+Na prática, o compilador copia o código do <code>defer</code> para cada saída daquele escopo. Isso é o que permite o comportamento previsível sem alocação extra e sem rastrear fluxo em tempo de execução.</p>
+<p>
+Um exemplo pequeno mostra as regras principais. O programa abaixo monta uma frase com vários <code>defer</code> e um bloco aninhado:</p>
+<div class="src src-c">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;stdio.h&gt;</span><span class="cp">
+</span></span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">const</span> <span class="kt">char</span> <span class="o">*</span><span class="n">s</span> <span class="o">=</span> <span class="s">&#34;nao vai aparecer&#34;</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="n">defer</span> <span class="nf">printf</span><span class="p">(</span><span class="s">&#34; latido!</span><span class="se">\&#34;</span><span class="s">&#34;</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="n">defer</span> <span class="nf">printf</span><span class="p">(</span><span class="s">&#34;%s&#34;</span><span class="p">,</span> <span class="n">s</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="n">defer</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">defer</span> <span class="nf">printf</span><span class="p">(</span><span class="s">&#34; au au&#34;</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">        <span class="nf">printf</span><span class="p">(</span><span class="s">&#34; diz&#34;</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="nf">printf</span><span class="p">(</span><span class="s">&#34;</span><span class="se">\&#34;</span><span class="s">cachorro&#34;</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="n">s</span> <span class="o">=</span> <span class="s">&#34; au au&#34;</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="mi">0</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div>
+</div>
+<p>
+A saída é esta:</p>
+<pre class="example">
+&#34;cachorro diz au au au au latido!&#34;
+</pre>
+<p>
+No exemplo, o bloco <code>defer { ... }</code> rodou antes dos outros porque os <code>defer</code> de um mesmo escopo executam em ordem inversa, como uma pilha. Dentro dele havia outro <code>defer</code>, que rodou no fim daquele bloco interno. As chaves são opcionais quando você tem só uma instrução, igual a um <code>if</code> ou um <code>for</code>. E a variável <code>s</code> foi impressa com o valor que ela tinha no momento da execução, ou seja, <code>&#34; au au&#34;</code>, e não com o valor do momento em que o <code>defer</code> foi escrito.</p>
+</div>
+</div>
+<div id="outline-container-headline-3" class="outline-2">
+<h2 id="headline-3">
+A diferença para o Go
+</h2>
+<div id="outline-text-headline-3" class="outline-text-2">
+<p>
+O nome lembra o <code>defer</code> do Go, mas o comportamento não é o mesmo. No Go, o <code>defer</code> é preso à função inteira. Ele é içado para o fim da função, mesmo que tenha sido escrito dentro de um laço. Em C, o <code>defer</code> pertence ao bloco mais interno onde aparece. Essa diferença parece detalhe de implementação até você escrever algo assim:</p>
+<div class="src src-go">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-go" data-lang="go"><span class="line"><span class="cl"><span class="k">for</span><span class="w"> </span><span class="nx">i</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span><span class="w"> </span><span class="nx">i</span><span class="w"> </span><span class="p">&lt;</span><span class="w"> </span><span class="mi">42</span><span class="p">;</span><span class="w"> </span><span class="nx">i</span><span class="o">++</span><span class="w"> </span><span class="p">{</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nx">m</span><span class="p">.</span><span class="nf">Lock</span><span class="p">()</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="k">defer</span><span class="w"> </span><span class="nx">m</span><span class="p">.</span><span class="nf">Unlock</span><span class="p">()</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nx">x</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nx">x</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="p">}</span></span></span></code></pre></div>
+</div>
+<p>
+Esse código trava na segunda iteração. O <code>defer m.Unlock()</code> não roda no fim de cada volta do laço, e sim no fim da função. O <code>Lock</code> seguinte encontra o mutex ainda travado e o programa fica parado para sempre. A solução em Go costuma ser envolver o corpo do laço em uma função anônima só para forçar o escopo, o que é feio e fácil de esquecer.</p>
+<p>
+Em C, o <code>defer</code> do exemplo rodaria a cada iteração, porque o bloco do <code>for</code> termina ali. O comportamento é o mesmo que você já espera de uma variável automática que morre no fim do bloco.</p>
+</div>
+</div>
+<div id="outline-container-headline-4" class="outline-2">
+<h2 id="headline-4">
+Variáveis e o momento do return
+</h2>
+<div id="outline-text-headline-4" class="outline-text-2">
+<p>
+O <code>defer</code> se refere às variáveis do escopo diretamente, como se pegasse um ponteiro para cada uma e desreferenciasse automaticamente. Isso é importante em exemplos como o do mutex: se o <code>defer</code> copiasse o valor de <code>m</code>, o <code>unlock</code> poderia operar em uma cópia e o travamento continuaria. Como o <code>defer</code> não pode sair do escopo, essa referência direta não cria os problemas de captura que aparecem em funções anônimas.</p>
+<p>
+O outro ponto delicado é a ordem em relação ao <code>return</code>. O <code>defer</code> roda depois que a expressão do <code>return</code> foi calculada, mas antes de a função devolver o controle. Considere:</p>
+<div class="src src-c">
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="n">defer</span> <span class="nf">drop</span><span class="p">(</span><span class="o">&amp;</span><span class="n">buf</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="k">return</span> <span class="nf">use</span><span class="p">(</span><span class="o">&amp;</span><span class="n">buf</span><span class="p">);</span></span></span></code></pre></div>
+</div>
+<p>
+A função <code>use</code> precisa do buffer válido. Se o <code>defer</code> rodasse antes de <code>use</code>, você teria um <a href="https://en.wikipedia.org/wiki/Dangling_pointer">use-after-free</a>. Por isso a ordem é essa: calcula o retorno, roda a limpeza, sai da função.</p>
+<p>
+Essa escolha tem um efeito colateral. Um <code>defer</code> não consegue mais mudar o valor que já foi calculado para o <code>return</code>. Quem tenta usar o <code>defer</code> como último ajuste no retorno vai se decepcionar. A proposta prefere manter a compatibilidade com destrutores de C++ e com as práticas que já existem em <a href="https://gcc.gnu.org/">GCC</a>, <a href="https://clang.llvm.org/">Clang</a> e <a href="https://learn.microsoft.com/en-us/cpp/">MSVC</a>.</p>
+</div>
+</div>
+<div id="outline-container-headline-5" class="outline-2">
+<h2 id="headline-5">
+O que o padrão não deixa fazer
+</h2>
+<div id="outline-text-headline-5" class="outline-text-2">
+<p>
+A especificação proíbe algumas coisas que as extensões antigas permitiam. Você não pode usar <code>goto</code> para entrar no meio de um bloco <code>defer</code>, nem pular por cima de um <code>defer</code> que estava no caminho. Também não pode usar <code>return</code>, <code>break</code> ou <code>continue</code> dentro do bloco de um <code>defer</code>. O motivo é simples: não existe comportamento óbvio para &#34;sair de um bloco que ainda está sendo executado no fim de outro bloco&#34;.</p>
+<p>
+Já os saltos em tempo de execução, como <a href="https://en.cppreference.com/w/c/program/longjmp">longjmp</a>, são tratados como comportamento não especificado. Isso significa que <code>exit</code> e <code>quick_exit</code> não executam os <code>defer</code> pendentes, do mesmo jeito que destrutores de C++ não rodam quando você chama <code>exit</code>. Também não há garantia se um <code>longjmp</code> atravessar um <code>defer</code>.</p>
+</div>
+</div>
+<div id="outline-container-headline-6" class="outline-2">
+<h2 id="headline-6">
+Por que virou uma especificação técnica
+</h2>
+<div id="outline-text-headline-6" class="outline-text-2">
+<p>
+O <code>defer</code> não entrou direto no rascunho do padrão C. Ele vai sair como a <a href="https://en.wikipedia.org/wiki/Technical_specification">Technical Specification</a> ISO/DIS 25755, ainda em rascunho. A proposta aponta duas razões:</p>
+<ol>
+<li>Os fabricantes de compiladores disseram que conseguem disponibilizar o recurso mais rápido por uma TS do que pelo rascunho do padrão. Pode ser verdade ou não, mas o argumento foi aceito.</li>
+<li>O <code>defer</code> foi proposto antes de estar pronto, em meio à correria do <a href="https://en.wikipedia.org/wiki/C23_(C_standard_revision)">C23</a>. Havia ideias incompatíveis na mesa, como capturar variáveis por valor no momento do <code>defer</code> ou prender o <code>defer</code> ao escopo da função, no estilo Go. Quando a proposta voltou com um desenho mais concreto, o comitê preferiu mandar o assunto para uma TS em vez de colocar no padrão. Uma votação posterior mostrou apoio às duas opções, com mais consenso para a TS.</li>
+</ol>
+<p>Existe uma preocupação com a Microsoft, que costuma ignorar extensões de GCC e Clang. Se isso acontecer de novo, a experiência de uso ficará restrita aos lugares que já dependem do recurso no compilador. Ainda assim, a TS é um teste: se os fabricantes não implementarem rápido, isso deve pesar nas próximas decisões sobre usar TS para outras ideias.</p>
+</div>
+</div>
+<div id="outline-container-headline-7" class="outline-2">
+<h2 id="headline-7">
+E o C++?
+</h2>
+<div id="outline-text-headline-7" class="outline-text-2">
+<p>
+Quem vem de C++ olha para o <code>defer</code> e pensa em destrutores. Boa parte dos casos realmente é coberta por <a href="https://en.wikipedia.org/wiki/Resource_acquisition_is_initialization">RAII</a>, mas não todos. A proposta de incluir um <code>scope_guard</code> na biblioteca padrão de C++ foi abandonada, e as tentativas de revivê-la não foram adiante.</p>
+<p>
+Em alguns casos o <code>defer</code> sai na frente. Fluxos de entrada e saída de C++ não podem lançar exceções no destrutor e em geral não podem bloquear, então erros de flush ao fechar o arquivo podem ser engolidos. Um <code>defer</code> pode tratar esse erro explicitamente. Também há o atrito com <a href="https://en.cppreference.com/w/cpp/language/noexcept">noexcept</a>, que complica o uso de RAII como mecanismo de rollback em caso de exceção.</p>
+</div>
+</div>
+<div id="outline-container-headline-8" class="outline-2">
+<h2 id="headline-8">
+Por que isso importa na prática
+</h2>
+<div id="outline-text-headline-8" class="outline-text-2">
+<p>
+Em dezembro de 2023, Victor Yodaiken publicou uma crítica chamada &#34;Don&#39;t Defer&#34;. O argumento era que bastava centralizar a limpeza em uma função e usar um único ponto de saída. O autor da proposta respondeu com um exemplo de código real que usava <code>freeall</code> e mostrou que a reescrita ainda deixava escapar alocações feitas dentro do laço.</p>
+<p>
+Um exemplo citado é o <a href="https://nvd.nist.gov/vuln/detail/CVE-2021-3744">CVE-2021-3744</a>. A função tinha exatamente o que Yodaiken recomendava: um ponto de saída, uma sequência de <code>goto</code> para limpeza, revisão de código e um contexto sério, o <a href="https://www.kernel.org/">kernel do Linux</a>. Mesmo assim, um dos caminhos de erro não liberava a estrutura <code>tag</code>. O problema era um vazamento de informação potencialmente sensível, com impacto máximo de negação de serviço.</p>
+<p>
+Com <code>defer</code>, a limpeza deixa de depender de você lembrar de cada saída. Você adiciona uma verificação nova, um <code>return</code> novo ou um <code>goto</code> novo, e o <code>free</code> continua garantido.</p>
+</div>
+</div>
+<div id="outline-container-headline-9" class="outline-2">
+<h2 id="headline-9">
+O que fazer agora
+</h2>
+<div id="outline-text-headline-9" class="outline-text-2">
+<p>
+Se você mantém um compilador, escreve patches ou só gosta de mexer com ferramentas de C, a hora de implementar e testar o <code>defer</code> é agora, antes do C2Y. Quem já implementou encontrou bugs no próprio código por causa dele. O recurso pode ser escondido atrás de uma flag como <code>-fdefer-ts</code>, ou liberado direto.</p>
+<p>
+Também vale ser chato com os fabricantes. Registre bugs nos trackers, procure threads existentes nas listas e cobre posição pública. O comitê está mais exigente com consenso, e as extensões correm mais risco quando ninguém reclama. Deixar a mudança passar em silêncio é a maneira mais fácil de ela não acontecer.</p>
+</div>
+</div>
+
+  </div>
+</article>
+
+  </div>
+
+  <footer>
+    <div class="footer-inner">
+      <p>&copy; 2026 lobovit</p>
+    </div>
+  </footer>
+
+<script>window.Prism = window.Prism || {}; Prism.manual = true;</script>
+<script src="/vendor/prism/prism-core.min.js"></script>
+<script src="/vendor/prism/prism-clike.min.js"></script>
+<script src="/vendor/prism/prism-bash.min.js"></script>
+<script src="/vendor/prism/prism-c.min.js"></script>
+<script src="/vendor/prism/prism-cpp.min.js"></script>
+<script src="/vendor/prism/prism-rust.min.js"></script>
+<script src="/vendor/prism/prism-go.min.js"></script>
+<script src="/vendor/prism/prism-javascript.min.js"></script>
+<script src="/vendor/prism/prism-typescript.min.js"></script>
+<script src="/vendor/prism/prism-clojure.min.js"></script>
+<script src="/vendor/prism/prism-lisp.min.js"></script>
+<script src="/vendor/prism/prism-swift.min.js"></script>
+<script src="/vendor/prism/prism-zig.min.js"></script>
+<script src="/vendor/prism/prism-sql.min.js"></script>
+<script src="/vendor/prism/prism-autoloader.min.js"></script>
+<script src="/vendor/mermaid/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: {
+    fontFamily: '"Inter", system-ui, sans-serif',
+    fontSize: '14px',
+    primaryColor: '#1e1e28',
+    primaryTextColor: '#d4d4e0',
+    primaryBorderColor: '#25252f',
+    lineColor: '#7c9aff',
+    secondaryColor: '#13131a',
+    tertiaryColor: '#18181f'
+  }});
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('code.language-mermaid').forEach(function(el) {
+      var mDiv = document.createElement('div');
+      mDiv.className = 'mermaid';
+      mDiv.textContent = el.textContent;
+      var wrap = el.closest('.src-mermaid') || el.closest('.src') || el.closest('.highlight') || el.parentElement;
+      if (wrap) wrap.replaceWith(mDiv);
+    });
+    mermaid.run();
+  });
+</script>
+  <button class="back-to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">^ top</button>
+  <script>
+    document.querySelectorAll('.content table').forEach(function(t) {
+      if (t.closest('.table-wrapper')) return;
+      var w = document.createElement('div');
+      w.className = 'table-wrapper';
+      t.parentNode.insertBefore(w, t);
+      w.appendChild(t);
+    });
+  </script>
+  <script>
+    var btn = document.querySelector('.back-to-top');
+    var progress = document.getElementById('reading-progress');
+    window.addEventListener('scroll', function() {
+      btn.classList.toggle('visible', window.scrollY > 400);
+      var scrollTop = window.scrollY;
+      var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      var scrollPercent = (scrollTop / docHeight) * 100;
+      progress.style.width = scrollPercent + '%';
+    });
+  </script>
+</body>
+</html>
